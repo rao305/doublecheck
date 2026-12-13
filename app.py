@@ -36,7 +36,11 @@ async def authorize(
         raise HTTPException(503, "Configure a dedicated DoubleCheck app token.")
     if token == os.getenv("DOUBLECHECK_API_KEY"):
         raise HTTPException(503, "Configure a dedicated DoubleCheck app token.")
-    if credentials and compare_digest(credentials.credentials.encode(), token.encode()):
+    if (
+        credentials
+        and len(request.headers.getlist("authorization")) == 1
+        and compare_digest(credentials.credentials.encode(), token.encode())
+    ):
         return
     raise HTTPException(
         401,
