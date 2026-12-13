@@ -1,46 +1,91 @@
 # DoubleCheck
 
-Check accessory compatibility from shopping-listing text and return a verdict
-with a verbatim evidence quote. DoubleCheck abstains when the listing is unclear.
+Check whether a shopping listing supports your exact device, with a verdict
+and the source text that backs it up.
 
-Install Python 3.11 or newer, create a virtual environment, and run
-`python -m pip install -r requirements.txt`. Run offline tests with
-`python -m unittest discover -v`.
+[![CI](https://github.com/rao305/doublecheck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rao305/doublecheck/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-236447)](LICENSE)
 
-For a local OpenRouter session, run `zsh run_openrouter.sh` from a checkout
-whose virtual environment is named `.venv`. The launcher listens on Mac
-loopback. Use `POST /check` with JSON containing `device_model`,
-`accessory_type`, and `listing_text`.
+![Synthetic Shortcut reproduction showing the verdict Fits and the evidence Fits Nebula 73 Pro](examples/shortcut-demo.svg)
 
-Install the CLI with `python -m pip install .` and configure the same provider
-environment variables as the API. Pass OCR on stdin.
+*Reproduction of the screenshot Shortcut flow using a checked-in synthetic
+test case. The pictured verdict and exact quote come from the offline suite.*
 
-```sh
-printf '%s' 'Case for Nebula 73' | doublecheck --device-model 'Nebula 73' --accessory-type case
+## Why DoubleCheck
+
+A listing can mention several devices or versions of the same accessory.
+DoubleCheck checks the full model and applicable variant, then quotes the
+listing verbatim. When it cannot establish compatibility, it abstains.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Screenshot] --> B[Extract text with Shortcuts]
+    B --> C[Check exact device and accessory]
+    C --> D[Verdict and exact quote]
 ```
 
-A verdict, including an abstention, exits 0. Invalid input exits 2 and an
-unavailable provider exits 3.
+The screenshot service uses a configurable extraction model and verifies its
+output against the supplied text. The CLI accepts the same text on stdin.
+The separate v2 link service checks evidence from manufacturer pages.
 
-## API contract
+## Quick start
 
-The full JSON schema is available at `/openapi.json`. `POST /check` accepts
-three required nonblank text fields and rejects extra fields. The limits are
-160 characters for `device_model`, 100 for `accessory_type`, 12,000 for
-`listing_text`, and 96,000 bytes for the encoded request. The protected
-Shortcut mode requires a dedicated bearer token.
+Use Python 3.11 or newer. This offline quick start exercises synthetic
+listings. It needs no provider key.
 
-A 200 response contains `verdict`, `reason`, and `evidence`. Verdicts are
-`fits`, `does_not_fit`, `wrong_accessory`, or `cannot_verify`. Evidence
-is an exact source quote or null. Responses with a verdict use
-`Cache-Control: no-store`.
+```sh
+git clone https://github.com/rao305/doublecheck.git
+cd doublecheck
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+python -m unittest test_corpus -v
+```
 
-| HTTP status | Meaning |
-| --- | --- |
-| 401 | Missing or invalid app token |
-| 413 | Request body exceeds 96,000 bytes |
-| 422 | Invalid JSON fields or field length |
-| 503 | Server authentication or model provider unavailable |
+The corpus verifies exact quotes as well as abstentions. To run the screenshot
+API with OpenRouter on your Mac, use `zsh run_openrouter.sh`. The launcher uses
+loopback. Set up private HTTPS and an app token before connecting a phone.
 
-Errors contain one string field, `detail`. A 401 also includes
-`WWW-Authenticate: Bearer`.
+## Install the iPhone Shortcut
+
+Build a private duplicate using the [screenshot Shortcut guide](docs/SHORTCUT.md).
+The maintainer verified an exact-model fit and a near-model abstention on iPhone.
+The guide walks through setup. A verified downloadable Shortcut export is
+pending. The [separate link Shortcut guide](docs/LINK_SHORTCUT.md) supports
+the v2 test flow.
+
+## Verdict examples
+
+| Device | Synthetic listing excerpt | Verdict | Exact evidence |
+| --- | --- | --- | --- |
+| Nebula 73 Pro | Fits Nebula 73 Pro | `fits` | “Fits Nebula 73 Pro” |
+| Nebula 73 | Does not fit Nebula 73 | `does_not_fit` | “Does not fit Nebula 73” |
+| Lumen V8 | Fits Lumen V8 Ultra Max | `cannot_verify` | — |
+
+The screenshot API can also return `wrong_accessory` when it has explicit proof
+of a different product type. See the [API reference](docs/API.md) for fields,
+limits, and HTTP responses.
+
+## Contribute
+
+Start with the [contributor guide](CONTRIBUTING.md) or
+[good first issues](https://github.com/rao305/doublecheck/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+Synthetic corpus cases, exact wording improvements, and documentation make
+good first contributions.
+
+## Roadmap and scope
+
+- **Screenshot checker:** The v1 Shortcut has been phone-tested. The public
+  [release gate](https://github.com/rao305/doublecheck/issues/25) remains open.
+- **Link checker:** Manufacturer-direct lookup is verified. Live discovery
+  from an unregistered listing and the v2 iPhone run are still pending.
+  See [discovery](https://github.com/rao305/doublecheck/issues/58) and the
+  [phone test](https://github.com/rao305/doublecheck/issues/53).
+- **Out of scope:** An accessory catalog, a browser extension, and
+  compatibility claims without source evidence.
+
+## License and credits
+
+[MIT](LICENSE). Maintained by Rohit Rao.
