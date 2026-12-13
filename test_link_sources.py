@@ -124,3 +124,24 @@ class SourceTests(unittest.TestCase):
         headers = connection.request.call_args.kwargs["headers"]
         self.assertNotIn("Authorization", headers)
         self.assertNotIn("Cookie", headers)
+
+    def test_retailer_reader_caps_bytes_and_keeps_strict_source_decoding(self):
+        response = Mock(status=200)
+        response.getheader.side_effect = {"Content-Type": "text/html"}.get
+        response.read.return_value = b"<h1>Product</h1>\xff"
+        connection = Mock()
+        connection.getresponse.return_value = response
+        connector = Mock(return_value=connection)
+        resolver = Mock(return_value=["93.184.216.34"])
+        with self.assertRaises(UnicodeDecodeError):
+            fetch_html(URL, resolver, connector)
+        self.assertEqual(
+            fetch_html(
+                URL, resolver, connector, byte_limit=32, decode_errors="replace"
+            ),
+            "<h1>Product</h1>\ufffd",
+        )
+        response.read.assert_called_with(33)
+        with self.assertRaises(LookupUnavailable):
+            fetch_html(URL, resolver, connector, byte_limit=8, decode_errors="replace")
+        response.read.assert_called_with(9)

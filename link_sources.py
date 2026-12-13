@@ -134,6 +134,9 @@ def fetch_html(
     url: str,
     resolver: Callable[[str], list[str]] = resolve,
     connector: Callable[[str, str], http.client.HTTPSConnection] = PinnedHTTPS,
+    *,
+    byte_limit: int = BYTE_LIMIT,
+    decode_errors: Literal["strict", "replace"] = "strict",
 ) -> str:
     if public_url(url) != url:
         raise LookupUnavailable("Noncanonical source URL.")
@@ -169,10 +172,10 @@ def fetch_html(
             raise LookupUnavailable(
                 "Source returned a redirect, an error, or an unsupported response."
             )
-        data = response.read(BYTE_LIMIT + 1)
-        if len(data) > BYTE_LIMIT:
+        data = response.read(byte_limit + 1)
+        if len(data) > byte_limit:
             raise LookupUnavailable("Source exceeded the response limit.")
-        return data.decode("utf-8")
+        return data.decode("utf-8", errors=decode_errors)
     finally:
         conn.close()
 

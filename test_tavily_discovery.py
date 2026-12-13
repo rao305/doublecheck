@@ -141,6 +141,55 @@ class TavilyTests(unittest.TestCase):
         self.assertFalse(body["auto_parameters"])
         self.assertFalse(body["include_raw_content"])
 
+    def test_visible_primary_part_and_model_list(self):
+        primary = (
+            "<h1>Manufacturer Coupler</h1><p>Part no. RT-1</p>"
+            "<p>Compatible with: Meter R8, Meter R9.</p>"
+            "<h2>System Requirements</h2><p>Firmware 2.0 or later</p>"
+            "<h2>Compatible with:</h2><ul><li>Different device</li></ul>"
+        )
+        self.fetch.side_effect = lambda url: page() if url == LISTING else primary
+        match = self.check(device_model="Meter R8").json()
+        self.assertEqual(match["verdict"], "fits")
+        self.assertEqual(match["evidence"]["quote"], "Meter R8")
+        self.assertEqual(match["evidence"]["conditions"], ["Firmware 2.0 or later"])
+        self.assertEqual(
+            self.check(device_model="Different device").json()["verdict"],
+            "cannot_verify",
+        )
+
+    def test_incidental_conflicting_or_incomplete_manufacturer_identity_abstains(self):
+        title = "<h1>Manufacturer Coupler</h1>"
+        part = "<p>Part no. RT-1</p>"
+        evidence = "<p>Compatible with: Meter R8, Meter R9.</p>"
+        self.client.app.state.research_service.cache = None
+        for primary in (
+            title + "<h2>Related Products</h2>" + part + evidence,
+            title + "<p>Replacement for Part no. RT-1</p>" + evidence,
+            title + part + evidence + "<p>MPN: RT-10</p>",
+            title + part + evidence + "<p>Not compatible with: Meter R8.</p>",
+            title + part + "<p>Compatible with: Meter R8, except older units.</p>",
+            title + "<p>Part no. RT-10</p>" + evidence,
+            '<script type="application/ld+json">{"@type":"Product"}</script>'
+            + title
+            + part
+            + evidence,
+        ):
+            with self.subTest(primary=primary):
+                pages = {LISTING: page(), MAKER: primary}
+                self.fetch.side_effect = pages.__getitem__
+                self.client.app.state.research_service.provider = DiscoveryResearch(
+                    TavilyDiscovery(
+                        policy(),
+                        lambda maker, part, domain, timeout: [MAKER],
+                        self.fetch,
+                    ),
+                    policy().domains,
+                )
+                data = self.check(device_model="Meter R8").json()
+                self.assertEqual(data["verdict"], "cannot_verify")
+                self.assertIsNone(data["evidence"])
+
     def test_search_snippet_cannot_override_wrong_primary_part(self):
         self.fetch.side_effect = lambda url: page() if url == LISTING else page("RT-10")
         verdict = self.check(device_model="Meter R8").json()
