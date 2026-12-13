@@ -1,0 +1,25 @@
+# Progress
+
+- The README bootstrap established main, and the checker baseline merged via PR #26 after both CI jobs passed.
+- The four milestones and 25 issues are tracked in GitHub. Issues remain open until their
+  changes can be reviewed and merged.
+- The Mac implementation includes bearer token authentication for the Shortcut
+  contract and a loopback-only launcher. Live phone verification is pending an
+  owner-approved private HTTPS route.
+- Baseline hosted CI passed. The expanded CI and CodeQL workflows, dependency review, and release checks remain pending.
+
+## Local verification
+
+- 29 unit and contract tests passed on Python 3.14. Ruff and mypy passed,
+  and line coverage was 93%.
+- A clean wheel install served an authenticated loopback request with exact
+  evidence, rejected an unauthenticated request before inference, and abstained
+  for a near match. The installed CLI returned an identical verdict.
+- The smoke provider used only local synthetic text. The smoke did not spend
+  provider credits or reach the iPhone.
+
+## Owner dependencies
+
+- [Provide or approve a private HTTPS path from the iPhone](https://github.com/rao305/doublecheck/issues/11).
+- GitHub Projects access needs additional authorization. The issues and
+  milestones remain available without a separate project board.
