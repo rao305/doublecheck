@@ -10,7 +10,7 @@ from typing import Annotated, TypeAlias
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from checker import Check, Facts, Result, decide, explicit_case_title, unknown
 
@@ -170,6 +170,10 @@ def parse_check(body: bytes | bytearray) -> Check:
     return req
 
 
+class CheckError(BaseModel):
+    detail: str
+
+
 @app.post(
     "/check",
     response_model=Result,
@@ -183,10 +187,24 @@ def parse_check(body: bytes | bytearray) -> Check:
         }
     },
     responses={
-        401: {"description": "Missing or invalid app token"},
-        413: {"description": "Request exceeds the body limit"},
-        422: {"description": "Invalid request fields"},
-        503: {"description": "Authentication or model service unavailable"},
+        200: {
+            "headers": {
+                "Cache-Control": {"schema": {"type": "string", "const": "no-store"}}
+            }
+        },
+        401: {
+            "description": "Missing or invalid app token",
+            "model": CheckError,
+            "headers": {
+                "WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer"}}
+            },
+        },
+        413: {"description": "Request exceeds the body limit", "model": CheckError},
+        422: {"description": "Invalid request fields", "model": CheckError},
+        503: {
+            "description": "Authentication or model service unavailable",
+            "model": CheckError,
+        },
     },
 )
 async def check(
