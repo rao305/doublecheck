@@ -38,3 +38,8 @@
 - The separate v2 endpoint passed an authenticated loopback check for a public
   manufacturer source. It returned exact evidence and a stated condition, and
   abstained for the unlisted near match using the public research cache.
+
+- Unregistered link discovery now has a bounded provider contract and offline
+  HTTP verification for two held-out product types. Live discovery still needs
+  an approved provider. The manufacturer-direct route remains independently
+  verified and the v2 phone test remains open.

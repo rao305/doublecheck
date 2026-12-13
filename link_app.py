@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials
 
@@ -20,7 +20,7 @@ from link_check import (
 )
 from link_sources import LookupUnavailable, PublicResearchProvider, read_manifest
 
-app = FastAPI(title="DoubleCheck Links")
+router = APIRouter()
 
 
 async def require_app_token(
@@ -41,7 +41,10 @@ def configured_service(manifest_path: str, cache_path: str) -> LinkService:
     )
 
 
-def link_service() -> LinkService:
+def link_service(request: Request) -> LinkService:
+    provided = getattr(request.app.state, "research_service", None)
+    if isinstance(provided, LinkService):
+        return provided
     manifest = os.getenv("DOUBLECHECK_SOURCE_MANIFEST")
     cache = os.getenv("DOUBLECHECK_RESEARCH_CACHE")
     if not manifest or not cache:
@@ -52,7 +55,7 @@ def link_service() -> LinkService:
         raise HTTPException(503, "Link research configuration unavailable.") from None
 
 
-@app.post(
+@router.post(
     "/v2/check",
     response_model=LinkResult,
     dependencies=[Depends(require_app_token)],
@@ -91,3 +94,13 @@ async def check_link(
         raise HTTPException(503, "Research cache unavailable.") from None
     response.headers["Cache-Control"] = "no-store"
     return result
+
+
+def create_link_app(service: LinkService | None = None) -> FastAPI:
+    application = FastAPI(title="DoubleCheck Links")
+    application.state.research_service = service
+    application.include_router(router)
+    return application
+
+
+app = create_link_app()
