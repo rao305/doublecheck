@@ -203,6 +203,17 @@ class RouteTests(unittest.TestCase):
         self.req["device_model"] = "Nebula 73"
         self.expect("cannot_verify")
 
+    def test_forward_title_evidence_preserves_wrapped_model_suffix(self):
+        incomplete = "Case for Nebula 73"
+        complete = incomplete + "\nPro"
+        title = "Magnetic " + complete + ", silicone"
+        self.branded_title(title, incomplete, "Nebula 73")
+        self.expect("cannot_verify")
+        self.facts["claims"].clear()
+        self.branded_title(title, complete, "Nebula 73 Pro")
+        self.req["device_model"] = "Nebula 73 Pro"
+        self.expect("fits", complete)
+
     def test_truncated_model_before_suffix(self):
         quote = "Case for Nebula 73"
         self.branded_title("Magnetic " + quote + " Pro, Silicone", quote, self.model)
