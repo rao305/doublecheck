@@ -1,0 +1,10 @@
+name: Bug report
+description: Report an incorrect verdict, server error, or CLI failure.
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: Reproduction and expected result
+      description: Use synthetic OCR and omit credentials, screenshots, and personal identifiers.
+    validations:
+      required: true
