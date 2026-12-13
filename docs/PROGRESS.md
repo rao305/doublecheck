@@ -44,3 +44,14 @@
   checks. A real lookup with an owner-supplied free developer key remains
   open under #58. The manufacturer-direct route remains verified, and #53
   tracks the separate v2 iPhone test.
+
+## Contributor readiness
+
+- The public README includes a synthetic demonstration and an offline quick
+  start. The contributor guide covers corpus cases and the required checks.
+- Repository topics and the [welcome Discussion](https://github.com/rao305/doublecheck/discussions/78)
+  are live. Starter tasks are listed under
+  [good first issue](https://github.com/rao305/doublecheck/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+- GitHub detects the MIT license. The code of conduct points to the maintainer
+  for private reports. GitHub private vulnerability reporting is currently
+  off, so use the private maintainer route in the [security policy](../SECURITY.md).
