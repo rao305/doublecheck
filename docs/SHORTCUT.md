@@ -18,7 +18,7 @@ forwarding to that listener. An iPhone using loopback reaches itself.
 1. After Extract Text from Image, add Ask for Input twice for the full device model
    and the accessory type. Use text for both.
 2. Add Get Contents of URL with the private HTTPS URL ending in `/check`. Select
-   POST and JSON. Add an Authorization header with `Bearer ` followed by the app
+   POST and JSON. Add an Authorization header with `Bearer`, a space, and the app
    token. Keep the duplicate private if the token is saved inside it.
 3. Add three Text fields in the JSON body. Map `device_model` and
    `accessory_type` to the prompts and `listing_text` to the Extract Text result.

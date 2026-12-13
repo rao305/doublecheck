@@ -25,12 +25,14 @@ Use Python 3.11 or newer. From your fork or local checkout, run:
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install '.[dev]'
-python -m ruff check .
+python -m pre_commit install
+python -m pre_commit run --all-files
 python -m mypy
 python -m coverage run -m unittest discover -v
 python -m coverage report
 ```
 
+The hooks check Ruff lint, Ruff formatting, and Markdown syntax.
 The tests run on synthetic input and need no provider keys. CI checks Python
 3.11 and 3.14. The main ruleset also requires CodeQL and a squash pull request.
 

@@ -17,7 +17,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["coverage>=7.10,<8", "mypy>=1.18,<3", "ruff>=0.13,<1"]
+dev = [
+    "coverage>=7.10,<8",
+    "mypy>=1.18,<3",
+    "pre-commit==4.7.0",
+    "pymarkdownlnt==0.9.42",
+    "ruff==0.17.7",
+]
 
 [project.scripts]
 doublecheck = "cli:main"
@@ -39,3 +45,7 @@ source = ["app", "checker", "cli", "link_app", "link_check", "link_sources", "li
 [tool.coverage.report]
 fail_under = 80
 show_missing = true
+
+
+[tool.pymarkdown]
+plugins.MD013.enabled = false
