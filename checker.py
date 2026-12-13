@@ -83,6 +83,15 @@ def risky_title_context(text: str, span: tuple[int, int]) -> bool:
         norm(previous_line),
     ):
         return True
+    return advertising_context(text, span)
+
+
+def advertising_context(text: str, span: tuple[int, int]) -> bool:
+    start, end = span
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    if line_end < 0:
+        line_end = len(text)
     before, after = text[:line_start], text[line_end:]
     last_boundary = max(
         (m.end() for m in _PRODUCT_BOUNDARY.finditer(before)), default=0
@@ -229,7 +238,10 @@ def decide(req: Check, facts: Facts) -> Result:
     for claim in facts.claims:
         span = unique_span(text, claim.quote)
         device = norm(claim.device)
-        if span is None or not device:
+        if span is None or not device or advertising_context(text, span):
+            return unknown()
+        first, second = sorted((kind_span, span))
+        if first[1] <= second[0] and _PRODUCT_BOUNDARY.search(text, first[1], second[0]):
             return unknown()
         scope = norm(claim.variant) + " | " if claim.variant else ""
         traditional = grounded(claim.quote) and any(
