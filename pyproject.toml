@@ -18,7 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "coverage>=7.10,<8",
+    "coverage>=7.18.0,<8",
     "mypy>=1.18,<3",
     "pre-commit==4.7.0",
     "pymarkdownlnt==0.9.42",
