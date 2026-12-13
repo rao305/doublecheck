@@ -6,7 +6,10 @@
 - The Mac implementation includes bearer token authentication for the Shortcut
   contract and a loopback-only launcher. Live phone verification is pending an
   owner-approved private HTTPS route.
-- Baseline hosted CI passed. The expanded CI and CodeQL workflows, dependency review, and release checks remain pending.
+- Hosted lint, types, tests, coverage, and CodeQL pass on main. The active main
+  ruleset requires both Python CI jobs and CodeQL. The dependency graph API
+  still returns 404, so dependency review remains unverified. The public release
+  remains pending.
 
 ## Local verification
 
