@@ -8,3 +8,5 @@ issues.
 The Shortcut uses a dedicated app bearer token. The model provider key stays
 with the server. Keep the service on loopback unless the owner has approved a
 private HTTPS route.
+
+See the [duplicate Shortcut setup guide](docs/SHORTCUT.md) for protected mode.
