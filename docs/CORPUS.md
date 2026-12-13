@@ -13,3 +13,28 @@ Run `python -m unittest test_corpus -v` to check deterministic validation.
 False fits are reported separately from abstentions and other mismatches.
 These tests use fixture facts and make no paid calls. A separate provider
 evaluation can compare live model judgments against the same expectations.
+
+## Compare rules with the provider pipeline
+
+From the repository root, run the offline fixture benchmark:
+
+    python benchmark.py --fixture --limit 32
+
+To test the live model later, configure the provider environment for DoubleCheck
+and explicitly opt in. The command makes at most one provider request per case.
+
+    python benchmark.py --live --limit 32
+
+Both arms receive the same checked-in synthetic OCR in stable file order. The
+rules arm uses the existing title-scoped case rule and abstains outside its
+scope. The pipeline arm uses the same evaluation as the API, including its
+evidence checks and title fallback. Fixture mode supplies canned extraction
+facts and measures pipeline behavior with those facts.
+
+The JSON report includes the expected verdict and evidence span for each case.
+Spans use zero-based character offsets with an exclusive end in the unchanged
+OCR. Correct-fit coverage is correct fits divided by expected fits. The
+exact-correct-fit count also requires the expected span. False fits count
+predicted fits on cases that expect another verdict. Abstentions and provider
+errors have separate counts. Provider error messages and credentials are
+excluded from the report.
