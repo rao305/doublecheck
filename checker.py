@@ -96,7 +96,7 @@ def title_evidence(
     text: str, quote: str, span: tuple[int, int], kind: str, device: str
 ) -> bool:
     phrase = re.compile(
-        rf"(?<!\w)(?:{re.escape(kind)} for {re.escape(device)}|"
+        rf"(?<!\w)(?:(?P<model_at_end>{re.escape(kind)} for {re.escape(device)})|"
         rf"for {re.escape(device)} {re.escape(kind)})(?=$|[,.;:!?()\[\]])"
     )
     candidate = phrase.search(norm(quote))
@@ -107,6 +107,14 @@ def title_evidence(
     start, end = span
     left = text[start - 1 : start] if start else ""
     right = text[end:]
+    if (
+        candidate.group("model_at_end")
+        and candidate.end() == len(norm(quote))
+        and right.startswith(("\r", "\n"))
+        and right.strip()
+    ):
+        # A wrap after the model can hide a suffix outside the proposed quote.
+        return False
     if candidate.start() == 0 and quote[0].isalnum() and re.match(r"\w", left):
         return False
     return not (
