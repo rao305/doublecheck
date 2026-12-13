@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" role="img" aria-labelledby="title description">
+  <title id="title">DoubleCheck Shortcut flow, synthetic reproduction</title>
+  <desc id="description">A listing says Fits Nebula 73 Pro. DoubleCheck returns fits and the verbatim quote Fits Nebula 73 Pro.</desc>
+  <rect width="960" height="470" rx="28" fill="#132724"/>
+  <g font-family="ui-sans-serif,system-ui,sans-serif">
+    <text x="48" y="62" font-size="18" fill="#b9d0c8">Synthetic Shortcut reproduction</text>
+    <text x="48" y="113" font-size="36" font-weight="650" fill="#f3fbf8">From listing text to quoted proof</text>
+    <rect x="48" y="162" width="392" height="250" rx="18" fill="#edf3ed"/>
+    <text x="76" y="206" font-size="19" font-weight="650" fill="#314b44">Text extracted from image</text>
+    <text x="76" y="262" font-size="24" fill="#142824">Product type: Case</text>
+    <text x="76" y="303" font-size="25" font-weight="650" fill="#142824">Fits Nebula 73 Pro</text>
+    <path d="M459 286h38m-13-13 13 13-13 13" fill="none" stroke="#a6dac1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="520" y="162" width="392" height="250" rx="18" fill="#d9f5e1"/>
+    <text x="548" y="206" font-size="19" font-weight="650" fill="#314b44">DoubleCheck result</text>
+    <text x="548" y="264" font-size="34" font-weight="700" fill="#125b3c">Fits</text>
+    <text x="548" y="306" font-size="18" fill="#27433b">Exact evidence</text>
+    <text x="548" y="348" font-size="25" font-weight="650" fill="#142824">“Fits Nebula 73 Pro”</text>
+  </g>
+</svg>
