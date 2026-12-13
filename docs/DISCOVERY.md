@@ -25,8 +25,8 @@ works for its registered manufacturer-direct listing.
 
 A deployment can construct a `LinkService` with `DiscoveryResearch`, a
 `LineExtractor`, and the existing `ResearchCache`, then pass it to
-`create_link_app`. The default server does not silently enable a fixture or
-a network discovery service. To discover new live listings, select a
-supported public listing and search provider and approve its credentials or
-budget only if it requires them. Unregistered live listings currently abstain.
-The separate v2 iPhone test remains a release gate.
+`create_link_app`. The default server does not silently enable discovery. The optional
+[Tavily adapter](TAVILY.md) uses free Basic Search to find candidates and
+verifies manufacturer evidence independently. It abstains when public
+identity or applicable proof is unavailable. The separate v2 iPhone test
+remains a release gate.

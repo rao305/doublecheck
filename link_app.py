@@ -17,8 +17,11 @@ from link_check import (
     LinkResult,
     LinkService,
     ResearchCache,
+    ResearchProvider,
 )
+from link_discovery import DiscoveryResearch
 from link_sources import LookupUnavailable, PublicResearchProvider, read_manifest
+from tavily_discovery import TavilyDiscovery, TavilySearch, read_policy
 
 router = APIRouter()
 
@@ -33,12 +36,32 @@ async def require_app_token(
 
 
 @lru_cache(maxsize=1)
-def configured_service(manifest_path: str, cache_path: str) -> LinkService:
-    return LinkService(
-        PublicResearchProvider(read_manifest(Path(manifest_path))),
-        LineExtractor(),
-        ResearchCache(Path(cache_path)),
+def configured_service(
+    manifest_path: str | None, cache_path: str, policy_path: str | None
+) -> LinkService:
+    direct = (
+        PublicResearchProvider(read_manifest(Path(manifest_path)))
+        if manifest_path
+        else None
     )
+    provider: ResearchProvider
+    if policy_path:
+        token = os.getenv("TAVILY_API_KEY")
+        if os.getenv("DOUBLECHECK_TAVILY_FREE_PLAN") != "1" or not token:
+            raise ValueError("Tavily free access is not configured.")
+        if token.startswith("sk-or-") or token in {
+            os.getenv("DOUBLECHECK_APP_TOKEN"),
+            os.getenv("DOUBLECHECK_API_KEY"),
+        }:
+            raise ValueError("Tavily requires a separate developer key.")
+        policy = read_policy(Path(policy_path))
+        discovery = TavilyDiscovery(policy, TavilySearch(token, policy.max_searches))
+        provider = DiscoveryResearch(discovery, policy.domains, direct)
+    elif direct:
+        provider = direct
+    else:
+        raise ValueError("No link provider is configured.")
+    return LinkService(provider, LineExtractor(), ResearchCache(Path(cache_path)))
 
 
 def link_service(request: Request) -> LinkService:
@@ -47,10 +70,11 @@ def link_service(request: Request) -> LinkService:
         return provided
     manifest = os.getenv("DOUBLECHECK_SOURCE_MANIFEST")
     cache = os.getenv("DOUBLECHECK_RESEARCH_CACHE")
-    if not manifest or not cache:
+    policy = os.getenv("DOUBLECHECK_TAVILY_POLICY")
+    if not (manifest or policy) or not cache:
         raise HTTPException(503, "Link research provider is not configured.")
     try:
-        return configured_service(manifest, cache)
+        return configured_service(manifest, cache, policy)
     except (OSError, ValueError):
         raise HTTPException(503, "Link research configuration unavailable.") from None
 

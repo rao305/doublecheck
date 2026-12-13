@@ -40,6 +40,7 @@
   abstained for the unlisted near match using the public research cache.
 
 - Unregistered link discovery now has a bounded provider contract and offline
-  HTTP verification for two held-out product types. Live discovery still needs
-  an approved provider. The manufacturer-direct route remains independently
-  verified and the v2 phone test remains open.
+  HTTP verification for two held-out product types. The optional Tavily free-plan adapter passes mocked discovery and proof
+  checks. A real lookup with an owner-supplied free developer key remains
+  open under #58. The manufacturer-direct route remains verified, and #53
+  tracks the separate v2 iPhone test.
