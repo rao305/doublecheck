@@ -23,18 +23,18 @@ dev = ["coverage>=7.10,<8", "mypy>=1.18,<3", "ruff>=0.13,<1"]
 doublecheck = "cli:main"
 
 [tool.setuptools]
-py-modules = ["app", "checker", "cli", "link_app", "link_check", "link_sources", "link_discovery"]
+py-modules = ["app", "checker", "cli", "link_app", "link_check", "link_sources", "link_discovery", "tavily_discovery"]
 
 [tool.ruff]
 target-version = "py311"
 
 [tool.mypy]
-files = ["app.py", "checker.py", "cli.py", "benchmark.py", "link_app.py", "link_check.py", "link_sources.py", "link_discovery.py"]
+files = ["app.py", "checker.py", "cli.py", "benchmark.py", "link_app.py", "link_check.py", "link_sources.py", "link_discovery.py", "tavily_discovery.py"]
 python_version = "3.11"
 check_untyped_defs = true
 
 [tool.coverage.run]
-source = ["app", "checker", "cli", "link_app", "link_check", "link_sources", "link_discovery"]
+source = ["app", "checker", "cli", "link_app", "link_check", "link_sources", "link_discovery", "tavily_discovery"]
 
 [tool.coverage.report]
 fail_under = 80
