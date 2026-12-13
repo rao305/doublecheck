@@ -44,7 +44,7 @@ The tests run on synthetic input and need no provider keys. CI checks Python
    capitalization, punctuation, whitespace, and line breaks that matter.
 3. Record the intended verdict. For claims with evidence, copy the exact
    quote from the synthetic input. Use null evidence for an abstention.
-4. Run `python -m unittest test_corpus -v` and review the changed fixture.
+4. Run `python -m unittest tests.test_corpus -v` and review the changed fixture.
    If you changed evidence logic, include a sibling case that must still
    abstain.
 

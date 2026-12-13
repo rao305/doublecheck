@@ -1,0 +1,34 @@
+{
+  "id": "removed-negation-fragment",
+  "source": "synthetic",
+  "scenario": [
+    "negation",
+    "quote-truncation"
+  ],
+  "request": {
+    "device_model": "Lumen V8",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nNot\nFits Lumen V8"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Lumen V8",
+        "quote": "Fits Lumen V8",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "cannot_verify",
+    "evidence": null
+  }
+}

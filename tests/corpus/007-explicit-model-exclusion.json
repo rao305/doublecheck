@@ -1,0 +1,34 @@
+{
+  "id": "explicit-model-exclusion",
+  "source": "synthetic",
+  "scenario": [
+    "negation",
+    "exact-evidence"
+  ],
+  "request": {
+    "device_model": "Nebula 73",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nDoes not fit Nebula 73"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "excludes",
+        "device": "Nebula 73",
+        "quote": "Does not fit Nebula 73",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "does_not_fit",
+    "evidence": "Does not fit Nebula 73"
+  }
+}

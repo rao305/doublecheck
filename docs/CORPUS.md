@@ -4,12 +4,13 @@ The checked-in fixtures in `tests/corpus/` contain invented products,
 device names and listing text. Keep screenshots, credentials, account
 identifiers and copied private listings out of this corpus.
 
-Each case has a unique `id`, a `source` of `synthetic`, `scenario` tags, the
+Keep one JSON object per numbered file. Give new cases the next numeric
+prefix so existing benchmark order stays stable. Each case has a unique `id`, a `source` of `synthetic`, `scenario` tags, the
 three-field API `request`, and the fixture provider's structured `facts`.
 The `expected` object records the verdict and literal quote, or null evidence
 for an abstention. Preserve original whitespace in quotes and listing text.
 
-Run `python -m unittest test_corpus -v` to check deterministic validation.
+Run `python -m unittest tests.test_corpus -v` to check deterministic validation.
 False fits are reported separately from abstentions and other mismatches.
 These tests use fixture facts and make no paid calls. A separate provider
 evaluation can compare live model judgments against the same expectations.
@@ -18,12 +19,16 @@ evaluation can compare live model judgments against the same expectations.
 
 From the repository root, run the offline fixture benchmark:
 
-    python benchmark.py --fixture --limit 32
+```sh
+python benchmark.py --fixture --limit 32
+```
 
 To test the live model later, configure the provider environment for DoubleCheck
 and explicitly opt in. The command makes at most one provider request per case.
 
-    python benchmark.py --live --limit 32
+```sh
+python benchmark.py --live --limit 32
+```
 
 Both arms receive the same checked-in synthetic OCR in stable file order. The
 rules arm uses the existing title-scoped case rule and abstains outside its

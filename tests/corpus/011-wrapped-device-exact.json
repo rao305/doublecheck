@@ -1,0 +1,34 @@
+{
+  "id": "wrapped-device-exact",
+  "source": "synthetic",
+  "scenario": [
+    "model-suffix",
+    "ocr-wrap"
+  ],
+  "request": {
+    "device_model": "Lumen V8 Ultra Max",
+    "accessory_type": "case",
+    "listing_text": "Ribbed for Lumen V8\nUltra Max Case, red"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "for Lumen V8\nUltra Max Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Lumen V8 Ultra Max",
+        "quote": "for Lumen V8\nUltra Max Case",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "fits",
+    "evidence": "for Lumen V8\nUltra Max Case"
+  }
+}

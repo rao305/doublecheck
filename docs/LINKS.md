@@ -22,7 +22,7 @@ from the actual manufacturer compatibility section before supplying it.
 The SQLite cache stores only public research snapshots with a fixed expiry.
 It excludes device inputs, decisions, and screenshots.
 
-The fixture contract is exercised with `python -m unittest test_links -v`.
+The fixture contract is exercised with `python -m unittest tests.test_links -v`.
 The application returns an unavailable error until a research provider is
 configured. Phone verification and a public release remain pending.
 
@@ -70,7 +70,7 @@ text causes the lookup to abstain with an unavailable response. No live AI
 provider is needed for this source. The v1 service continues on its own port.
 
 For the action order and expected phone smoke results, see the
-[separate iPhone Shortcut guide](LINK_SHORTCUT.md).
+[separate iPhone Shortcut guide](../shortcut/LINKS.md).
 
 For the unregistered-link adapter contract and its live deployment gate, see
 [Discovering links](DISCOVERY.md).

@@ -1,0 +1,33 @@
+{
+  "id": "long-suffix-exact",
+  "source": "synthetic",
+  "scenario": [
+    "model-suffix"
+  ],
+  "request": {
+    "device_model": "Lumen V8 Ultra Max",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nFits Lumen V8 Ultra Max"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Lumen V8 Ultra Max",
+        "quote": "Fits Lumen V8 Ultra Max",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "fits",
+    "evidence": "Fits Lumen V8 Ultra Max"
+  }
+}

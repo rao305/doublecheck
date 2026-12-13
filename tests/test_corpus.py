@@ -9,11 +9,10 @@ from checker import Check, Facts, decide
 
 class CorpusTests(unittest.TestCase):
     def test_synthetic_corpus(self):
-        corpus = Path(__file__).parent / "tests/corpus"
+        corpus = Path(__file__).with_name("corpus")
         cases = [
-            case
+            json.loads(path.read_text(encoding="utf-8"))
             for path in sorted(corpus.glob("*.json"))
-            for case in json.loads(path.read_text(encoding="utf-8"))
         ]
         self.assertTrue(cases)
         self.assertEqual(len({case["id"] for case in cases}), len(cases))

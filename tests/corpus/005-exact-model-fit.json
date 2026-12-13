@@ -1,0 +1,34 @@
+{
+  "id": "exact-model-fit",
+  "source": "synthetic",
+  "scenario": [
+    "compatibility",
+    "exact-evidence"
+  ],
+  "request": {
+    "device_model": "Nebula 73 Pro",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nFits Nebula 73 Pro"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Nebula 73 Pro",
+        "quote": "Fits Nebula 73 Pro",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "fits",
+    "evidence": "Fits Nebula 73 Pro"
+  }
+}
