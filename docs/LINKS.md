@@ -72,3 +72,6 @@ For the phone test, use a separate duplicate and send the shared URL in
 selected `variant_id` or typed `device_model` with the same listing URL.
 A complete response contains a verdict and any source evidence. Display
 the quote, conditions, and source URL when present.
+
+For the unregistered-link adapter contract and its live deployment gate, see
+[Discovering links](DISCOVERY.md).
