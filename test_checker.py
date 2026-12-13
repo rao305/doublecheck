@@ -298,6 +298,22 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(good.json()["evidence"], self.title)
             self.assertEqual(good.headers["cache-control"], "no-store")
 
+    def test_duplicate_shortcut_authorization_rejected_before_inference(self):
+        token = "test-only-" + "c" * 40
+        headers = [
+            ("Authorization", "Bearer " + token),
+            ("Authorization", "Bearer other"),
+        ]
+        with patch.dict(
+            "os.environ",
+            {"DOUBLECHECK_APP_TOKEN": token, "DOUBLECHECK_REQUIRE_TOKEN": "1"},
+        ):
+            for order in (headers, headers[::-1]):
+                response = self.client.post("/check", json=self.req, headers=order)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.headers["www-authenticate"], "Bearer")
+        self.assertEqual(self.provider_calls, 0)
+
     def test_phone_mode_requires_separate_token(self):
         with patch.dict("os.environ", {"DOUBLECHECK_REQUIRE_TOKEN": "1"}):
             self.assertEqual(self.client.post("/check", json=self.req).status_code, 503)
