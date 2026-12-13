@@ -67,11 +67,8 @@ applies only the selected compatibility group. Missing required condition
 text causes the lookup to abstain with an unavailable response. No live AI
 provider is needed for this source. The v1 service continues on its own port.
 
-For the phone test, use a separate duplicate and send the shared URL in
-`listing_url`. If a result contains a variant or device question, submit the
-selected `variant_id` or typed `device_model` with the same listing URL.
-A complete response contains a verdict and any source evidence. Display
-the quote, conditions, and source URL when present.
+For the action order and expected phone smoke results, see the
+[separate iPhone Shortcut guide](LINK_SHORTCUT.md).
 
 For the unregistered-link adapter contract and its live deployment gate, see
 [Discovering links](DISCOVERY.md).
