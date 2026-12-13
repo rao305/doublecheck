@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Check accessory compatibility from shopping-listing text"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
     "fastapi>=0.119,<1",
     "httpx>=0.28,<1",
@@ -18,19 +19,22 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["coverage>=7.10,<8", "mypy>=1.18,<3", "ruff>=0.13,<1"]
 
+[project.scripts]
+doublecheck = "cli:main"
+
 [tool.setuptools]
-py-modules = ["app", "checker"]
+py-modules = ["app", "checker", "cli"]
 
 [tool.ruff]
 target-version = "py311"
 
 [tool.mypy]
-files = ["app.py", "checker.py"]
+files = ["app.py", "checker.py", "cli.py"]
 python_version = "3.11"
 check_untyped_defs = true
 
 [tool.coverage.run]
-source = ["app", "checker"]
+source = ["app", "checker", "cli"]
 
 [tool.coverage.report]
 fail_under = 80
