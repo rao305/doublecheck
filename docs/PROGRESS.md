@@ -34,3 +34,7 @@
   kept separate from v2.
 - The v2 fixture contract, public-source lookup and link-first phone test are
   tracked in #51, #52 and #53. A v2 release depends on the phone test.
+
+- The separate v2 endpoint passed an authenticated loopback check for a public
+  manufacturer source. It returned exact evidence and a stated condition, and
+  abstained for the unlisted near match using the public research cache.
