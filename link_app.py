@@ -2,6 +2,8 @@
 
 import os
 import sqlite3
+from functools import lru_cache
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -9,7 +11,14 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app import BODY_LIMIT, authorize, bearer
-from link_check import LinkRequest, LinkResult, LinkService
+from link_check import (
+    LineExtractor,
+    LinkRequest,
+    LinkResult,
+    LinkService,
+    ResearchCache,
+)
+from link_sources import LookupUnavailable, PublicResearchProvider, read_manifest
 
 app = FastAPI(title="DoubleCheck Links")
 
@@ -23,8 +32,24 @@ async def require_app_token(
     await authorize(request, credentials)
 
 
+@lru_cache(maxsize=1)
+def configured_service(manifest_path: str, cache_path: str) -> LinkService:
+    return LinkService(
+        PublicResearchProvider(read_manifest(Path(manifest_path))),
+        LineExtractor(),
+        ResearchCache(Path(cache_path)),
+    )
+
+
 def link_service() -> LinkService:
-    raise HTTPException(503, "Link research provider is not configured.")
+    manifest = os.getenv("DOUBLECHECK_SOURCE_MANIFEST")
+    cache = os.getenv("DOUBLECHECK_RESEARCH_CACHE")
+    if not manifest or not cache:
+        raise HTTPException(503, "Link research provider is not configured.")
+    try:
+        return configured_service(manifest, cache)
+    except (OSError, ValueError):
+        raise HTTPException(503, "Link research configuration unavailable.") from None
 
 
 @app.post(
@@ -57,6 +82,10 @@ async def check_link(
         raise HTTPException(
             422,
             "Expected a public HTTPS listing URL and valid optional variant and device fields.",
+        ) from None
+    except LookupUnavailable:
+        raise HTTPException(
+            503, "Manufacturer source unavailable or changed."
         ) from None
     except sqlite3.Error:
         raise HTTPException(503, "Research cache unavailable.") from None
