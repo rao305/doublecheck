@@ -21,7 +21,7 @@ from link_check import (
 )
 from link_discovery import DiscoveryResearch
 from link_sources import LookupUnavailable, PublicResearchProvider, read_manifest
-from tavily_discovery import TavilyDiscovery, TavilySearch, read_policy
+from tavily_discovery import TavilyDiscovery, TavilySearch, fetch_listing, read_policy
 
 router = APIRouter()
 
@@ -55,7 +55,11 @@ def configured_service(
         }:
             raise ValueError("Tavily requires a separate developer key.")
         policy = read_policy(Path(policy_path))
-        discovery = TavilyDiscovery(policy, TavilySearch(token, policy.max_searches))
+        discovery = TavilyDiscovery(
+            policy,
+            TavilySearch(token, policy.max_searches),
+            listing_fetch=fetch_listing,
+        )
         provider = DiscoveryResearch(discovery, policy.domains, direct)
     elif direct:
         provider = direct

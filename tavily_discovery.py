@@ -14,7 +14,7 @@ import httpx
 from pydantic import Field, model_validator
 
 from checker import Strict, norm
-from link_check import public_url
+from link_check import Document, public_url, retrieved_now
 from link_discovery import PART, Snapshot, SourceCandidate, VariantCandidate
 from link_sources import (
     HEADINGS,
@@ -23,14 +23,27 @@ from link_sources import (
     SourceEntry,
     fetch_html,
     parse_document,
+    section,
 )
 
 USAGE_URL = "https://api.tavily.com/usage"
 SEARCH_URL = "https://api.tavily.com/search"
 SEARCH_LIMIT = 32_000
+LISTING_LIMIT = 1_000_000
 MAX_RESULTS = 2
 MAX_VARIANTS = 2
 MAX_SEARCHES_PER_RUN = 20
+PART_LINE = re.compile(
+    r"(?:part no\. ?|(?:manufacturer part number|mpn): *)[ \t]*"
+    r"([A-Za-z0-9][A-Za-z0-9._/-]{0,79})",
+    re.IGNORECASE,
+)
+INLINE_ITEM = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+/()-]{0,79}")
+INLINE_LABEL = "compatible with:"
+INLINE_CONDITION = re.compile(
+    r"\b(?:only|unless|except|excluding|exclude|requires?|when|if|not|without|with)\b",
+    re.IGNORECASE,
+)
 BRAND = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .&-]{0,79}")
 
 
@@ -122,7 +135,7 @@ class ProductMarkup(HTMLParser):
         self.raw.clear()
 
 
-def products(html: str) -> list[ObservedProduct]:
+def product_nodes(html: str) -> list[dict[str, object]]:
     parser = ProductMarkup()
     parser.feed(html)
     parser.close()
@@ -137,15 +150,25 @@ def products(html: str) -> list[ObservedProduct]:
         if isinstance(node, dict) and isinstance(node.get("@graph"), list)
         for child in node["@graph"]
     ]
+    return [
+        node
+        for node in nodes
+        if isinstance(node, dict)
+        and any(has_type(node, kind) for kind in ("Product", "ProductGroup"))
+    ]
+
+
+def has_type(node: dict[str, object], kind: str) -> bool:
+    types = node.get("@type")
+    return types == kind or (isinstance(types, list) and kind in types)
+
+
+def products(nodes: list[dict[str, object]]) -> list[ObservedProduct]:
     leaves = []
     for node in nodes:
-        if not isinstance(node, dict):
-            continue
-        types = node.get("@type")
-        types = types if isinstance(types, list) else [types]
-        if "Product" in types:
+        if has_type(node, "Product"):
             leaves.append(node)
-        elif "ProductGroup" in types:
+        else:
             variants = node.get("hasVariant")
             if not isinstance(variants, list) or not variants:
                 return []
@@ -154,8 +177,7 @@ def products(html: str) -> list[ObservedProduct]:
     for node in leaves:
         if not isinstance(node, dict):
             return []
-        types = node.get("@type")
-        if types != "Product" and not (isinstance(types, list) and "Product" in types):
+        if not has_type(node, "Product"):
             return []
         name, maker, part = node.get("name"), node.get("brand"), node.get("mpn")
         if isinstance(maker, dict):
@@ -165,7 +187,11 @@ def products(html: str) -> list[ObservedProduct]:
         assert (
             isinstance(name, str) and isinstance(maker, str) and isinstance(part, str)
         )
-        if not name.strip() or len(name) > 200 or any(char in name for char in "\r\n"):
+        if (
+            not name.strip()
+            or len(name) > 200
+            or any(char in name for char in "\r\n\ufffd")
+        ):
             return []
         if not BRAND.fullmatch(maker) or not PART.fullmatch("MPN: " + part):
             return []
@@ -286,16 +312,101 @@ def rendered_blocks(html: str) -> list[tuple[str, str]]:
     return page.items
 
 
+def primary_product(
+    nodes: list[dict[str, object]],
+    blocks: list[tuple[str, str]],
+    manufacturer: str,
+) -> ObservedProduct | None:
+    structured = products(nodes)
+    labeled_parts = {
+        match[1]
+        for tag, value in blocks
+        if tag in {"p", "li"} and (match := PART_LINE.fullmatch(value.strip()))
+    }
+    if nodes:
+        if len(structured) != 1:
+            return None
+        product = structured[0]
+        return product if not labeled_parts - {product.part} else None
+
+    # The caller has independently verified the manufacturer host and path.
+    # A part label must belong to the visible primary product, not a later mention.
+    titles = [index for index, (tag, _) in enumerate(blocks) if tag == "h1"]
+    if len(titles) != 1 or len(labeled_parts) != 1:
+        return None
+    index = titles[0]
+    if index + 1 >= len(blocks):
+        return None
+    tag, value = blocks[index + 1]
+    label = PART_LINE.fullmatch(value.strip())
+    title = blocks[index][1]
+    if tag != "p" or label is None or not 1 <= len(title) <= 200:
+        return None
+    return ObservedProduct(title, manufacturer, label[1])
+
+
+def inline_document(entry: SourceEntry, blocks: list[tuple[str, str]]) -> Document:
+    title_index = next(
+        i
+        for i, (tag, value) in enumerate(blocks)
+        if tag == "h1" and value == entry.expected_title
+    )
+    summary = []
+    for tag, value in blocks[title_index + 2 :]:
+        if tag in HEADINGS:
+            break
+        if tag == "p":
+            summary.append(value.strip())
+    lists = [value for value in summary if norm(value).startswith(INLINE_LABEL)]
+    if len(lists) != 1 or any(
+        "compatible" in norm(value) and value not in lists for value in summary
+    ):
+        raise LookupUnavailable("No unambiguous product compatibility summary.")
+    items = [
+        value.strip()
+        for value in lists[0].split(":", 1)[1].strip().removesuffix(".").split(",")
+    ]
+    if not 1 <= len(items) <= 30 or not all(
+        INLINE_ITEM.fullmatch(item) and not INLINE_CONDITION.search(item)
+        for item in items
+    ):
+        raise LookupUnavailable("Compatibility summary is not a bounded model list.")
+    requirements = []
+    if entry.requirements_heading:
+        requirements = [
+            value
+            for tag, value in section(blocks, entry.requirements_heading)
+            if tag in {"p", "li"}
+        ]
+        if not requirements:
+            raise LookupUnavailable("The required system conditions were not found.")
+    return Document(
+        source_url=entry.source_url,
+        fetched_at=retrieved_now(),
+        compatibility="\n".join(dict.fromkeys(items)),
+        conditions=requirements,
+    )
+
+
+def fetch_listing(url: str) -> str:
+    # Retailer templates may be larger than support pages. A malformed byte
+    # outside an identity field must not obscure otherwise intact product data.
+    return fetch_html(url, byte_limit=LISTING_LIMIT, decode_errors="replace")
+
+
 class TavilyDiscovery:
     def __init__(
         self,
         policy: TavilyPolicy,
         search: Callable[[str, str, str, float], list[str]],
         fetch: Callable[[str], str] = fetch_html,
+        *,
+        listing_fetch: Callable[[str], str] | None = None,
     ):
         self.policy = policy
         self.search = search
         self.fetch = fetch
+        self.listing_fetch = listing_fetch or fetch
 
     def discover(
         self, listing_url: str, *, timeout: float, max_bytes: int
@@ -311,8 +422,8 @@ class TavilyDiscovery:
                 raise LookupUnavailable("Discovery deadline exceeded.")
             return min(left, 3.0)
 
-        listing = self.fetch(url)
-        observed = products(listing)
+        listing = self.listing_fetch(url)
+        observed = products(product_nodes(listing))
         titles = {norm(value) for tag, value in rendered_blocks(listing) if tag == "h1"}
         if len(titles) != 1 or not titles & {
             norm(product.name) for product in observed
@@ -350,10 +461,11 @@ class TavilyDiscovery:
                         continue
                     remaining()
                     page = self.fetch(source_url)
-                    primary = products(page)
-                    if len(primary) != 1:
+                    blocks = rendered_blocks(page)
+                    nodes = product_nodes(page)
+                    match = primary_product(nodes, blocks, name)
+                    if match is None:
                         continue
-                    match = primary[0]
                     if (norm(match.manufacturer), match.part) != (
                         norm(product.manufacturer),
                         product.part,
@@ -361,7 +473,7 @@ class TavilyDiscovery:
                         continue
                     requirements = any(
                         tag in HEADINGS and norm(value) == "system requirements"
-                        for tag, value in rendered_blocks(page)
+                        for tag, value in blocks
                     )
                     proof = (
                         "Manufacturer: " + match.manufacturer + "\nMPN: " + match.part
@@ -377,7 +489,10 @@ class TavilyDiscovery:
                     )
                     sources.append(
                         SourceCandidate(
-                            identity_text=proof, document=parse_document(entry, page)
+                            identity_text=proof,
+                            document=parse_document(entry, page)
+                            if nodes
+                            else inline_document(entry, blocks),
                         )
                     )
                 except (LookupUnavailable, OSError, ValueError):

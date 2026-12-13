@@ -6,12 +6,18 @@ visible product heading, manufacturer, and manufacturer part number (MPN).
 It sends the approved manufacturer name and public MPN to Tavily Basic Search.
 DoubleCheck independently fetches a candidate from an approved manufacturer
 path, proves its MPN matches, and validates a verbatim compatibility quote.
-Missing, inaccessible, or ambiguous proof yields `cannot_verify`.
+When official structured product data is absent, the adapter can verify
+a labeled part number immediately under the single product heading and a
+bounded, explicit compatibility list in that product summary. Related
+products and competing part labels cannot establish compatibility. Missing
+or ambiguous proof yields `cannot_verify`.
 
 The phone's model, photos, Shortcut token, and private page content stay out
 of Tavily. The listing URL stays with DoubleCheck and the approved retailer.
 Search snippets never serve as evidence. The backend skips redirects,
-requires public HTTPS destinations, and fetches pages anonymously.
+requires public HTTPS destinations, and fetches pages anonymously. Retailer
+HTML has a 1 MB cap. Manufacturer HTML uses the smaller 512 KB cap and strict
+UTF-8 decoding.
 
 ## Configure the free adapter
 
