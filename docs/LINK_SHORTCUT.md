@@ -28,7 +28,7 @@ a POST without a token before entering the token on the phone.
    test. Use the same **Listing URL** for every request in one run.
 2. Add **Get Contents of URL** using the private v2 endpoint. Set **Method**
    to **POST** and **Request Body** to **JSON**. Set the `Authorization`
-   header to `Bearer ` followed by the v2 app token. Keep the duplicate
+   header to `Bearer`, a space, and the v2 app token. Keep the duplicate
    private. The only JSON Text field on the initial request is
    `listing_url`, set to **Listing URL**. Read the returned dictionary's
    `state`. [Apple's Shortcuts API guide](https://support.apple.com/guide/shortcuts/apd58d46713f/ios)

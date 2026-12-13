@@ -241,7 +241,9 @@ def decide(req: Check, facts: Facts) -> Result:
         if span is None or not device or advertising_context(text, span):
             return unknown()
         first, second = sorted((kind_span, span))
-        if first[1] <= second[0] and _PRODUCT_BOUNDARY.search(text, first[1], second[0]):
+        if first[1] <= second[0] and _PRODUCT_BOUNDARY.search(
+            text, first[1], second[0]
+        ):
             return unknown()
         scope = norm(claim.variant) + " | " if claim.variant else ""
         traditional = grounded(claim.quote) and any(

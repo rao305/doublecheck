@@ -58,7 +58,9 @@ their local file paths. Supply `DOUBLECHECK_APP_TOKEN` to the process with
 your existing hidden secret-entry workflow. The link server only needs the
 app token for this route. Start it on its own loopback port:
 
-    python -m uvicorn link_app:app --host 127.0.0.1 --port 8001 --no-access-log --no-proxy-headers
+```sh
+python -m uvicorn link_app:app --host 127.0.0.1 --port 8001 --no-access-log --no-proxy-headers
+```
 
 The configured source uses a read-only HTTPS request to a validated public
 address, with TLS checked for the manufacturer hostname. It rejects
