@@ -1,0 +1,34 @@
+{
+  "id": "ad-before-main-exact-title",
+  "source": "synthetic",
+  "scenario": [
+    "sponsored-above",
+    "product-scope"
+  ],
+  "request": {
+    "device_model": "Lumen V8",
+    "accessory_type": "case",
+    "listing_text": "Sponsored\nRibbed for Lumen V8 Ultra Case, black\nVisit the Store\nWoven for Lumen V8 Case, green"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "for Lumen V8 Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Lumen V8",
+        "quote": "for Lumen V8 Case",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "fits",
+    "evidence": "for Lumen V8 Case"
+  }
+}

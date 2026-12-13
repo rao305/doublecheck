@@ -41,7 +41,7 @@ cd doublecheck
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install .
-python -m unittest test_corpus -v
+python -m unittest tests.test_corpus -v
 ```
 
 The corpus verifies exact quotes as well as abstentions. To run the screenshot
@@ -50,10 +50,10 @@ loopback. Set up private HTTPS and an app token before connecting a phone.
 
 ## Install the iPhone Shortcut
 
-Build a private duplicate using the [screenshot Shortcut guide](docs/SHORTCUT.md).
+Build a private duplicate using the [screenshot Shortcut guide](shortcut/SCREENSHOT.md).
 The maintainer verified an exact-model fit and a near-model abstention on iPhone.
 The guide walks through setup. A verified downloadable Shortcut export is
-pending. The [separate link Shortcut guide](docs/LINK_SHORTCUT.md) supports
+pending. The [separate link Shortcut guide](shortcut/LINKS.md) supports
 the v2 test flow.
 
 ## Verdict examples

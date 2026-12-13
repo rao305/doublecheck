@@ -1,0 +1,34 @@
+{
+  "id": "ad-after-main-unscoped-exclusion",
+  "source": "synthetic",
+  "scenario": [
+    "sponsored-below",
+    "product-scope"
+  ],
+  "request": {
+    "device_model": "Lumen V8",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nMatte finish\nSponsored\nDoes not fit Lumen V8"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "excludes",
+        "device": "Lumen V8",
+        "quote": "Does not fit Lumen V8",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "cannot_verify",
+    "evidence": null
+  }
+}

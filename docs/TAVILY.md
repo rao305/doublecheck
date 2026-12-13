@@ -62,5 +62,5 @@ For a registered manufacturer-direct source, the same loopback endpoint
 can run without Tavily using `zsh run_links.sh --direct MANIFEST CACHE`.
 
 The mocked verification is reproducible with
-`python -m unittest -v test_tavily_discovery`. A real unregistered listing
+`python -m unittest -v tests.test_tavily_discovery`. A real unregistered listing
 and Tavily free-plan account response still need verification under #58.

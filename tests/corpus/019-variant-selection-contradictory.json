@@ -1,0 +1,34 @@
+{
+  "id": "variant-selection-contradictory",
+  "source": "synthetic",
+  "scenario": [
+    "variant",
+    "conflict"
+  ],
+  "request": {
+    "device_model": "Lumen V8",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nSelected variant: Blue\nSelected variant: Red\nBlue | Fits Lumen V8"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "selected",
+    "variant": "Blue",
+    "selection_quote": "Selected variant: Blue",
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Lumen V8",
+        "quote": "Blue | Fits Lumen V8",
+        "variant": "Blue"
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "cannot_verify",
+    "evidence": null
+  }
+}

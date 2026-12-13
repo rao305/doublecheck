@@ -1,0 +1,27 @@
+{
+  "id": "device-mention-only",
+  "source": "synthetic",
+  "scenario": [
+    "mention-only",
+    "abstention"
+  ],
+  "request": {
+    "device_model": "Nebula 73",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nReviewed alongside Nebula 73"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": []
+  },
+  "expected": {
+    "verdict": "cannot_verify",
+    "evidence": null
+  }
+}

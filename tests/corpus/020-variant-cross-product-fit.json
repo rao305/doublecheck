@@ -1,0 +1,40 @@
+{
+  "id": "variant-cross-product-fit",
+  "source": "synthetic",
+  "scenario": [
+    "variant",
+    "scope"
+  ],
+  "request": {
+    "device_model": "Lumen V8 Ultra",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nSelected variant: Blue\nBlue | Fits Lumen V8\nRed | Fits Lumen V8 Ultra"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "selected",
+    "variant": "Blue",
+    "selection_quote": "Selected variant: Blue",
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Lumen V8",
+        "quote": "Blue | Fits Lumen V8",
+        "variant": "Blue"
+      },
+      {
+        "relation": "supports",
+        "device": "Lumen V8 Ultra",
+        "quote": "Red | Fits Lumen V8 Ultra",
+        "variant": "Red"
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "cannot_verify",
+    "evidence": null
+  }
+}

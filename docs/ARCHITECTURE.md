@@ -11,3 +11,13 @@ a separate app token before accepting the body or calling the provider.
 Successful verdict responses carry `Cache-Control: no-store`. The supplied
 launcher disables access logging. A private HTTPS route is a separate boundary.
 No app database, model catalog, or image upload is required.
+
+## Repository layout
+
+- [src/doublecheck](../src/doublecheck) holds the checker, CLI, HTTP apps and
+  provider adapters. The root launchers and existing module imports remain
+  available.
+- [tests](../tests) holds the offline suite. [tests/corpus](../tests/corpus)
+  stores one synthetic case per file.
+- [shortcut](../shortcut) contains the separate screenshot and link setup
+  guides. [examples](../examples) contains public synthetic examples.
