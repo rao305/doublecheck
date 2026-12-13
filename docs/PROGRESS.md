@@ -26,3 +26,11 @@
 - [Provide or approve a private HTTPS path from the iPhone](https://github.com/rao305/doublecheck/issues/11).
 - GitHub Projects access needs additional authorization. The issues and
   milestones remain available without a separate project board.
+
+## Link-first v2
+
+- The owner reported the v1 iPhone test returned a fit for the exact Pro model
+  and an abstention for the base model. The existing Shortcut and server are
+  kept separate from v2.
+- The v2 fixture contract, public-source lookup and link-first phone test are
+  tracked in #51, #52 and #53. A v2 release depends on the phone test.
