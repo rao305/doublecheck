@@ -6,6 +6,9 @@ produces text before adding the API actions.
 
 ## Prepare the Mac
 
+For a Mac with both services installed, use the optional
+[Keychain quick start](../docs/MAC_QUICKSTART.md).
+
 Create a separate random app token with
 `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Keep it in a
 private password manager. Start `zsh run_openrouter.sh --shortcut` and enter the
