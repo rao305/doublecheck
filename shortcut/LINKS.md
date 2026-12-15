@@ -1,85 +1,82 @@
-# Test DoubleCheck links from an iPhone
+# Guided DoubleCheck links from the iPhone Share Sheet
 
-Make a private duplicate of your existing Shortcut named **DoubleCheck Links**.
-The link version uses the Share Sheet's URL input and the separate v2 service.
-For a first phone test, use the registered Apple Pencil link in
-[Link-first checker](../docs/LINKS.md). The direct route needs no discovery key.
+Use a separate Shortcut named **DoubleCheck Links**. If you have the
+credential-free **DoubleCheck Links Guided Draft**, start with its comment
+and URL input action. Finish the actions below before enabling it in the
+Share Sheet. Keep the private HTTPS endpoint and v2 app token in your own
+copy.
 
 ## Prepare the endpoint
 
-Save the example manifest from [Link-first checker](../docs/LINKS.md) in a local
-file on the Mac. Start the dedicated server from the DoubleCheck checkout.
+Use the guided-capable v2 build and an approved private HTTPS endpoint ending
+in `/v2/check`. For a first
+phone test, an operator can run the [manufacturer-direct Apple manifest](../docs/LINKS.md#configure-an-approved-manufacturer-source)
+on the separate v2 server. Verify the HTTPS endpoint rejects an unauthenticated
+POST with HTTP 401 before adding the token.
+
+## Build the Shortcut
+
+1. **Receive URLs from the Share Sheet.** Accept only **URLs**. Use
+   **Get URLs from Input** on **Shortcut Input**, **Count**, and **If**
+   to require exactly one public HTTPS product link. Stop for a missing URL,
+   query, or fragment. Store the URL once as **Listing URL**.
+2. **Set the request state.** Create an empty **Answers** dictionary.
+   Create a **Request** dictionary with `listing_url` from **Listing URL**,
+   Boolean `guided` set to true, and the empty dictionary as `answers`.
+   Add a variant or device model only when the server asks for it.
+3. **Repeat six times.** Convert **Request** to JSON text with **Get Text
+   from Input**. Pass that text to **Set Name** as `request.json` and use
+   its output as the **File** request body in **Get Contents of URL**.
+   Set **Method** to **POST**, point it at the private v2 endpoint, and set
+   the `Content-Type` header to `application/json`. Set `Authorization`
+   to `Bearer`, a space, and the private v2 app token. Read the response
+   with **Get Dictionary from Input**. This uses one HTTP action and leaves
+   the JSON encoding to Shortcuts. [Apple's API request guide](https://support.apple.com/guide/shortcuts/apd58d46713f/ios)
+4. **Branch on the returned state.** Use the table below. After each answer,
+   use **Set Dictionary Value** and assign its output back to the named
+   variable. Put the updated **Answers** dictionary back into **Request**
+   after each nested change. Use **Stop This Shortcut** after a final
+   result or an error. If the sixth response still asks a question, stop
+   with **Cannot verify compatibility within six requests** before prompting.
+
+| State | Action |
+| --- | --- |
+| `needs_variant` | Make a dictionary of labels plus IDs pointing to the matching IDs. Use **Choose from List** and write the resulting ID to `Request.variant_id`. Stop if a variant was already selected. |
+| `needs_device` | Show the question, `missing_fact.quote`, and `missing_fact.source_url`. Use **Ask for Input** with Text and write the answer to `Request.device_model`. |
+| `needs_fact` | Show the same source fields. For `component_model`, `part_code`, or `intended_use`, use **Ask for Input** with Text and write the result to the matching **Answers** key. For `condition_met`, offer Yes, No, and Not sure with **Choose from Menu**. Write Boolean true only for Yes. |
+| `complete` | Format the verdict and reason as text. For a fit or exclusion, require the exact quote and source URL. If there are conditions, qualify the verdict with “under the stated conditions” and show them. Use **Show Result** and stop. |
+
+Stop before processing a response if its `product.id` conflicts with the
+selected ID. For device and fact questions, retain `product.id` as
+`Request.variant_id` if you have no selected ID. Stop if the server asks
+for an already answered field. A cancelled choice, blank
+answer, unknown answer, No, or Not sure ends with **Cannot verify
+compatibility**. An unrecognized state, missing question source, or HTTP
+error ends as **Check failed**. Leave the request state in memory for this
+run only. [Apple's guide to dictionaries and choices](https://support.apple.com/guide/shortcuts/apd43b69f337/ios)
+
+## Verify the flow
+
+The [offline reference client](guided_flow.py) follows the same request
+loop. Run it against the repository's synthetic authenticated API tests.
 
 ```sh
-zsh run_links.sh --direct /path/to/manifest.json /path/to/research.sqlite3
+python -m unittest -v tests.test_guided_share_flow
 ```
 
-Enter the separate v2 app token at the hidden prompt. The iPhone needs an
-approved private HTTPS endpoint forwarding to the v2 loopback port 8001,
-with a path ending in `/v2/check`. Verify that endpoint returns HTTP 401 for
-a POST without a token before entering the token on the phone.
+These fixtures cover variant selection followed by several source-backed
+questions, preservation of prior answers, a readable result, and safe
+stopping on unknown answers and errors.
 
-## Configure the duplicate
+On iPhone, after the separate Shortcut is configured, share the registered
+Apple Pencil (USB-C) product link into **DoubleCheck Links**. Check that the
+model prompt shows Apple’s source quote. Enter `iPad mini (A17 Pro)` and
+compare the verdict, exact quote, and iPadOS requirement against the Apple
+source. In a new run try `iPad mini (A17)` and expect an abstention. Record
+observed outcomes and compare with the screenshot flow under
+[#53](https://github.com/rao305/doublecheck/issues/53).
+[Apple Pencil Tech Specs](https://support.apple.com/en-us/121318)
 
-1. Enable **Show in Share Sheet**, select **URLs** as the only accepted type,
-   and remove the duplicated screenshot actions. Require one URL. Save
-   the shared public product URL in a variable called **Listing URL**.
-   Use a canonical HTTPS product link without a query or fragment for this
-   test. Use the same **Listing URL** for every request in one run.
-2. Add **Get Contents of URL** using the private v2 endpoint. Set **Method**
-   to **POST** and **Request Body** to **JSON**. Set the `Authorization`
-   header to `Bearer`, a space, and the v2 app token. Keep the duplicate
-   private. The only JSON Text field on the initial request is
-   `listing_url`, set to **Listing URL**. Read the returned dictionary's
-   `state`. [Apple's Shortcuts API guide](https://support.apple.com/guide/shortcuts/apd58d46713f/ios)
-3. If the state is `needs_variant`, use **Choose from List** on the returned
-   `choices`. Display each `label` with its `id` so identical labels stay
-   distinct, and keep the original `id` for the chosen row. Duplicate the
-   POST action in this branch and set two JSON Text fields, `listing_url`
-   and `variant_id`. Read the new response into the same result variable.
-   Stop if the choice is cancelled or the server again asks for a variant.
-4. If the latest state is `needs_device`, use **Ask for Input** once for the
-   exact device model. Stop if the prompt is cancelled or the input is empty.
-   Duplicate the POST action in this branch with three JSON Text fields.
-   Send `listing_url` from **Listing URL**, `variant_id` from the latest
-   response's `product.id`, and `device_model` from the typed model. Read
-   the new response. Stop if the server still asks for input.
-5. For `complete`, show `verdict` and `reason` with **Show Result**. If
-   `evidence` is present, display its `quote`, `source_url`, and any
-   `conditions` and `fetched_at`. A request error ends the Shortcut as a
-   failed check. A 401 indicates an app token mismatch, 422 indicates an
-   invalid URL or body, and 503 indicates an unavailable source or setup.
-
-The single-variant test only uses the first and device POST actions. Add
-the variant branch to test a listing that actually returns multiple choices.
-
-## Record the results
-
-- Share Apple's public Pencil (USB-C) listing from the browser. The first
-  response should request only the model. Enter `iPad mini (A17 Pro)`.
-  Expect `fits`, the manufacturer quote `iPad mini (A17 Pro)`, the Apple
-  Support source, and the stated iPadOS requirement. [Apple Pencil (USB-C) Tech Specs](https://support.apple.com/en-us/121318)
-- Share the same listing in a new run and enter `iPad mini (A17)`. Expect
-  `cannot_verify` with no evidence. Record the observed verdict.
-- Where a listing has several verified variants, check that choosing one
-  preserves the shared URL and exact returned variant ID after the model
-  prompt. The offline fixture in `test_links.py` verifies this API contract.
-- Run the working screenshot Shortcut on text from the same product page
-  that omits compatibility, with the same device model. Record both
-  observed verdicts and evidence. A missing screenshot quote is a reason
-  to compare the source-backed flow, not a finding about the device.
-
-Record results in [#53](https://github.com/rao305/doublecheck/issues/53)
-without app tokens, personal screenshots, or private endpoint names.
-The phone test remains pending until the owner runs it over private HTTPS.
-
-## Optional guided questions
-
-The existing flow uses the exact-device prompt. To use the additional v2
-question types, add `guided` as a Boolean with value `true` in each JSON
-request and handle the `needs_fact` state. Show the question and its
-manufacturer quote before prompting. Get the kind from `missing_fact.kind`
-and preserve all previous answers in the `answers` object. Use Text for
-component, part code, and intended use, and a Boolean for condition
-confirmation. Preserve the shared URL and selected variant throughout.
-See [the request field mapping](../docs/LINKS.md#ask-a-source-backed-question).
+The native actions, private iPhone connection, and Shortcut import have yet
+to be verified on a phone. Use the draft or build the actions locally to
+keep the endpoint and token out of a shared export.
