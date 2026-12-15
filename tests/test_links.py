@@ -95,6 +95,19 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         return response.json()
 
+    def test_manufacturer_code_requires_an_exact_match(self):
+        url = "https://shop.example/p/clip"
+        quote = "Compatible with XR42"
+        fixture = Research(variants=[product("clip", "Clip mount", quote)])
+        with patch.object(self.provider, "lookup", return_value=fixture):
+            exact = self.request(url, device_model="XR42")
+            longer = self.request(url, device_model="XR420")
+
+        self.assertEqual(exact["verdict"], "fits")
+        self.assertEqual(exact["evidence"]["quote"], quote)
+        self.assertEqual(longer["verdict"], "cannot_verify")
+        self.assertIsNone(longer["evidence"])
+
     def test_variant_then_device_and_cache_has_no_device(self):
         first = self.request(CASE)
         self.assertEqual(first["state"], "needs_variant")
