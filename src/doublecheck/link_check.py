@@ -4,12 +4,13 @@ import re
 import sqlite3
 import time
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
-from pydantic import AwareDatetime, Field, ValidationError, model_validator
+from pydantic import AwareDatetime, Field, StrictBool, ValidationError, model_validator
 
 from .checker import Strict, norm, unique_span
 
@@ -30,10 +31,34 @@ def public_url(value: str) -> str:
     return "https://" + hostname + path
 
 
+Target = Literal["device_model", "component_model", "part_code"]
+FactKind = Literal[
+    "device_model", "component_model", "part_code", "intended_use", "condition_met"
+]
+
+
+class LinkAnswers(Strict):
+    component_model: str | None = Field(default=None, min_length=1, max_length=160)
+    part_code: str | None = Field(default=None, min_length=1, max_length=160)
+    intended_use: str | None = Field(default=None, min_length=1, max_length=160)
+    condition_met: StrictBool | None = None
+
+
 class LinkRequest(Strict):
     listing_url: str = Field(max_length=2048)
     variant_id: str | None = Field(default=None, min_length=1, max_length=80)
     device_model: str | None = Field(default=None, min_length=1, max_length=160)
+    guided: StrictBool = False
+    answers: LinkAnswers = Field(default_factory=LinkAnswers)
+
+    @model_validator(mode="after")
+    def check_answers(self) -> "LinkRequest":
+        if any(
+            isinstance(value, str) and not value.strip()
+            for value in self.answers.model_dump().values()
+        ):
+            raise ValueError("Answers cannot be blank.")
+        return self
 
 
 class Document(Strict):
@@ -88,11 +113,19 @@ class Choice(Strict):
     label: str
 
 
+class MissingFact(Strict):
+    kind: FactKind
+    source_url: str
+    quote: str
+    component: str | None = None
+
+
 class LinkResult(Strict):
-    state: Literal["needs_variant", "needs_device", "complete"]
+    state: Literal["needs_variant", "needs_device", "needs_fact", "complete"]
     product: Choice | None = None
     choices: list[Choice] = Field(default_factory=list)
     question: str | None = None
+    missing_fact: MissingFact | None = None
     verdict: Literal["fits", "does_not_fit", "cannot_verify"] | None = None
     evidence: Evidence | None = None
     reason: str | None = None
@@ -110,10 +143,110 @@ class Extractor(Protocol):
         ...
 
 
-def statement(device: str, quote: str) -> Literal["supports", "excludes"] | None:
+QUESTION: dict[FactKind, str] = {
+    "device_model": "What is the full device model?",
+    "component_model": "What is the exact model printed on the component?",
+    "part_code": "What is the exact code on the part you are replacing?",
+    "intended_use": "What will you use it for?",
+    "condition_met": "Does your setup meet the quoted requirement?",
+}
+TARGET_LABELS: dict[str, Target] = {
+    "device model": "device_model",
+    "component model": "component_model",
+    "existing part code": "part_code",
+}
+REQUIREMENT_LABELS: dict[str, FactKind] = {
+    "supported use": "intended_use",
+    "required condition": "condition_met",
+}
+
+
+@dataclass(frozen=True)
+class Guidance:
+    target: Target
+    target_evidence: MissingFact | None
+    requirements: dict[FactKind, tuple[str, MissingFact]]
+
+    def signature(self) -> tuple[Target, str, dict[FactKind, str]]:
+        component = self.target_evidence.component if self.target_evidence else None
+        return (
+            self.target,
+            norm(component or ""),
+            {kind: norm(value) for kind, (value, _) in self.requirements.items()},
+        )
+
+
+def document_guidance(doc: Document) -> Guidance | None:
+    target: Target = "device_model"
+    scope = None
+    requirements: dict[FactKind, tuple[str, MissingFact]] = {}
+    for quote in doc.conditions:
+        label, sep, value = quote.partition(":")
+        label, value = norm(label), value.strip()
+        if not sep:
+            continue
+        if label == "compatibility applies to":
+            selected = TARGET_LABELS.get(norm(value))
+            component = re.fullmatch(
+                r"component model \(([A-Za-z][A-Za-z0-9 -]{0,59})\)",
+                value,
+                flags=re.IGNORECASE,
+            )
+            if component:
+                selected = "component_model"
+            if selected is None or scope is not None:
+                return None
+            target = selected
+            scope = MissingFact(
+                kind=target,
+                source_url=doc.source_url,
+                quote=quote,
+                component=component[1].strip() if component else None,
+            )
+        elif label in REQUIREMENT_LABELS:
+            kind = REQUIREMENT_LABELS[label]
+            if not value or kind in requirements:
+                return None
+            if kind == "intended_use" and re.search(
+                r"\b(?:only|unless|except|when|without|requires?|not)\b",
+                value,
+                flags=re.IGNORECASE,
+            ):
+                return None
+            requirements[kind] = (
+                value,
+                MissingFact(kind=kind, source_url=doc.source_url, quote=quote),
+            )
+    return Guidance(target, scope, requirements)
+
+
+def product_guidance(product: Product) -> Guidance | None:
+    guidance = None
+    for doc in product.documents:
+        if not doc.compatibility.strip():
+            continue
+        observed = document_guidance(doc)
+        if observed is None or (
+            guidance is not None and guidance.signature() != observed.signature()
+        ):
+            return None
+        if guidance is None:
+            guidance = observed
+    return guidance
+
+
+def statement(
+    device: str, quote: str, target: Target = "device_model"
+) -> Literal["supports", "excludes"] | None:
     """Interpret whole lines from a provider-verified Compatibility section."""
     device, quote = norm(device), norm(quote)
     if not device:
+        return None
+    if target == "part_code":
+        if quote == "replaces " + device:
+            return "supports"
+        if quote == "does not replace " + device:
+            return "excludes"
         return None
     if quote in {device, "compatible with " + device, "fits " + device}:
         return "supports"
@@ -128,14 +261,22 @@ class LineExtractor:
     def candidates(self, product: Product) -> list[Candidate]:
         result: list[Candidate] = []
         for doc in product.documents:
+            guidance = document_guidance(doc)
+            if guidance is None:
+                continue
+            prefixes = (
+                r"^(?:does not replace|replaces)\s+"
+                if guidance.target == "part_code"
+                else r"^(?:not compatible with|does not fit|compatible with|fits)\s+"
+            )
             for quote in doc.compatibility.splitlines():
                 device = re.sub(
-                    r"^(?:not compatible with|does not fit|compatible with|fits)\s+",
+                    prefixes,
                     "",
                     quote,
                     flags=re.IGNORECASE,
                 )
-                relation = statement(device, quote)
+                relation = statement(device, quote, guidance.target)
                 if relation and 1 <= len(device) <= 160 and len(quote) <= 500:
                     result.append(
                         Candidate(
@@ -152,7 +293,10 @@ class LineExtractor:
 
 
 def verify(
-    product: Product, device: str, candidates: list[Candidate]
+    product: Product,
+    device: str,
+    candidates: list[Candidate],
+    target: Target = "device_model",
 ) -> Evidence | None:
     """Accept proof only when all recognized source lines agree and one is proposed."""
     if len(candidates) > 240:
@@ -161,7 +305,7 @@ def verify(
         (doc, quote, relation)
         for doc in product.documents
         for quote in doc.compatibility.splitlines()
-        if (relation := statement(device, quote))
+        if (relation := statement(device, quote, target))
     ]
     if len({relation for _, _, relation in matches}) != 1:
         return None
@@ -272,13 +416,79 @@ class LinkService:
                 verdict="cannot_verify",
                 reason="No manufacturer compatibility evidence.",
             )
+        guidance = product_guidance(product)
+        if guidance is None:
+            return LinkResult(
+                state="complete",
+                product=choice,
+                verdict="cannot_verify",
+                reason="Manufacturer sources disagree about the applicable compatibility facts.",
+            )
+        for kind, (required, proof) in guidance.requirements.items():
+            answer = getattr(request.answers, kind)
+            if answer is None and request.guided:
+                return LinkResult(
+                    state="needs_fact",
+                    product=choice,
+                    question=QUESTION[kind],
+                    missing_fact=proof,
+                )
+            matches = (
+                answer is True
+                if kind == "condition_met"
+                else isinstance(answer, str) and norm(answer) == norm(required)
+            )
+            if not matches:
+                return LinkResult(
+                    state="complete",
+                    product=choice,
+                    verdict="cannot_verify",
+                    reason="The applicable manufacturer requirement was not established.",
+                )
+
+        target = guidance.target
+        if target != "device_model":
+            requested = getattr(request.answers, target)
+            if not requested:
+                if request.guided and guidance.target_evidence is not None:
+                    return LinkResult(
+                        state="needs_fact",
+                        product=choice,
+                        question=(
+                            f"What is the exact model of your {guidance.target_evidence.component}?"
+                            if guidance.target_evidence.component
+                            else QUESTION[target]
+                        ),
+                        missing_fact=guidance.target_evidence,
+                    )
+                return LinkResult(
+                    state="complete",
+                    product=choice,
+                    verdict="cannot_verify",
+                    reason="The manufacturer's compatibility list requires a different identifier.",
+                )
+            device = requested.strip()
         if not device:
+            device_evidence = guidance.target_evidence
+            if request.guided and device_evidence is None:
+                device_evidence = next(
+                    (
+                        MissingFact(
+                            kind="device_model", source_url=doc.source_url, quote=row
+                        )
+                        for doc in product.documents
+                        for row in doc.compatibility.splitlines()
+                        if row.strip() and len(row) <= 500
+                    ),
+                    None,
+                )
             return LinkResult(
                 state="needs_device",
                 product=choice,
-                question="What is the full device model?",
+                question=QUESTION["device_model"],
+                missing_fact=device_evidence if request.guided else None,
             )
-        evidence = verify(product, device, self.extractor.candidates(product))
+        evidence = verify(product, device, self.extractor.candidates(product), target)
         if evidence is None:
             return LinkResult(
                 state="complete",
@@ -286,15 +496,15 @@ class LinkService:
                 verdict="cannot_verify",
                 reason="No unambiguous manufacturer statement for that exact model.",
             )
-        excluded = statement(device, evidence.quote) == "excludes"
+        excluded = statement(device, evidence.quote, target) == "excludes"
         return LinkResult(
             state="complete",
             product=choice,
             evidence=evidence,
             verdict="does_not_fit" if excluded else "fits",
-            reason="Manufacturer explicitly excludes this model."
+            reason="Manufacturer explicitly excludes the supplied identifier."
             if excluded
-            else "Manufacturer lists this model; any listed conditions still apply.",
+            else "Manufacturer supports the supplied identifier with any listed conditions.",
         )
 
 
