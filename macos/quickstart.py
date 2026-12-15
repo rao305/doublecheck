@@ -6,17 +6,25 @@ import http.client
 import json
 import os
 import socket
+import sqlite3
 import stat
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 
 HOME = Path.home()
 INSTALL = Path(__file__).resolve().parent
 RUN = INSTALL / "run"
 TIMEOUT = 8
+PILOT_LISTING = (
+    "https://www.abt.com/"
+    "Dyson-Combi-360-Glass-HEPA-Carbon-Air-Purifier-Filter-96543201/p/164479.html"
+)
+PILOT_SOURCE = "https://www.dyson.co.uk/support/journey/spare-details.965432-01"
+PILOT_MODEL = "HP09"
 
 
 @dataclass(frozen=True)
@@ -49,18 +57,25 @@ def socket_path(service: Service) -> Path:
     return RUN / (service.mode + ".sock")
 
 
-def control(service: Service, command: bytes = b"status\n") -> int | None:
+def control_reply(service: Service, command: bytes, timeout: float) -> bytes:
     path = socket_path(service)
     try:
         metadata = path.lstat()
         if not stat.S_ISSOCK(metadata.st_mode) or metadata.st_uid != os.getuid():
-            return None
+            return b""
         with socket.socket(socket.AF_UNIX) as client:
-            client.settimeout(0.5)
+            client.settimeout(timeout)
             client.connect(str(path))
             client.sendall(command)
-            body = client.recv(80)
-        prefix, identifier = body.strip().split(b" ")
+            with client.makefile("rb") as response:
+                return response.readline(81).strip()
+    except OSError:
+        return b""
+
+
+def control(service: Service, command: bytes = b"status\n") -> int | None:
+    try:
+        prefix, identifier = control_reply(service, command, 0.5).split(b" ")
         if prefix == b"doublecheck-" + service.mode.encode() and identifier.isdigit():
             return int(identifier)
     except (OSError, ValueError):
@@ -153,6 +168,91 @@ def stop(service: Service) -> bool:
     return False
 
 
+def restart_v2(service: Service) -> bool:
+    return stop(service) and start(service)
+
+
+def smoke_v2(service: Service) -> bool:
+    reply = control_reply(service, b"smoke-v2\n", timeout=12)
+    if reply == b"200 fits":
+        print(f"v2: HTTP 200 fits, evidence {PILOT_MODEL}, source {PILOT_SOURCE}")
+        return True
+    messages = {
+        b"already-run": "the pilot was already requested during this worker run",
+        b"cached": "an existing cache entry prevented a fresh lookup",
+        b"configuration": "the one-search Tavily pilot policy could not be verified",
+        b"200 cannot_verify": "HTTP 200 cannot_verify, no matching manufacturer evidence",
+        b"200 needs_variant": "HTTP 200 needs_variant, product identity remains ambiguous",
+        b"200 unexpected": "HTTP 200 returned different evidence than the pilot requires",
+        b"401": "HTTP 401, the worker token was rejected",
+        b"422": "HTTP 422, the pilot input was rejected",
+        b"503": "HTTP 503, the provider or public evidence was unavailable",
+        b"unavailable": "the local endpoint did not complete the pilot",
+    }
+    print(
+        "v2: "
+        + messages.get(reply, "a managed worker with the updated pilot is required")
+    )
+    return False
+
+
+def pilot_check(service: Service, token: str) -> bytes:
+    # Only the v2 worker enters this function. Reuse the API's service instance
+    # to check its actual policy and skip cached data without altering the cache.
+    # The owner's pilot can be on either side of the package layout migration.
+    link_app = import_module("link_app")
+    tavily = import_module("tavily_discovery")
+
+    policy_path = os.getenv("DOUBLECHECK_TAVILY_POLICY")
+    cache_path = os.getenv("DOUBLECHECK_RESEARCH_CACHE")
+    if not policy_path or not cache_path or os.getenv("DOUBLECHECK_SOURCE_MANIFEST"):
+        return b"configuration"
+    try:
+        policy = tavily.read_policy(Path(policy_path))
+        if policy.max_searches != 1:
+            return b"configuration"
+        research = link_app.configured_service(None, cache_path, policy_path)
+        if research.cache and research.cache.get(PILOT_LISTING) is not None:
+            return b"cached"
+    except (OSError, ValueError, sqlite3.Error):
+        return b"configuration"
+
+    connection = http.client.HTTPConnection("127.0.0.1", service.port, timeout=10)
+    try:
+        connection.request(
+            "POST",
+            service.route,
+            json.dumps({"listing_url": PILOT_LISTING, "device_model": PILOT_MODEL}),
+            {"Content-Type": "application/json", "Authorization": "Bearer " + token},
+        )
+        response = connection.getresponse()
+        if response.status != 200:
+            return str(response.status).encode()
+        raw = response.read(8193)
+        if len(raw) > 8192:
+            return b"200 unexpected"
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            return b"200 unexpected"
+        evidence = payload.get("evidence")
+        if (
+            payload.get("verdict") == "fits"
+            and isinstance(evidence, dict)
+            and evidence.get("quote") == PILOT_MODEL
+            and evidence.get("source_url") == PILOT_SOURCE
+        ):
+            return b"200 fits"
+        if payload.get("verdict") == "cannot_verify":
+            return b"200 cannot_verify"
+        if payload.get("state") == "needs_variant":
+            return b"200 needs_variant"
+        return b"200 unexpected"
+    except (OSError, http.client.HTTPException, ValueError):
+        return b"unavailable"
+    finally:
+        connection.close()
+
+
 def valid_runtime_inputs(mode: str, payload: bytes) -> tuple[str, str]:
     data = json.loads(payload)
     if not isinstance(data, dict) or set(data) != {"app_token", "provider_key"}:
@@ -175,7 +275,7 @@ def valid_runtime_inputs(mode: str, payload: bytes) -> tuple[str, str]:
     return token, provider
 
 
-async def serve(service: Service) -> None:
+async def serve(service: Service, token: str) -> None:
     import uvicorn
 
     configuration = uvicorn.Config(
@@ -188,12 +288,22 @@ async def serve(service: Service) -> None:
         timeout_graceful_shutdown=5,
     )
     server = uvicorn.Server(configuration)
+    pilot_requested = False
 
     async def handle(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
+        nonlocal pilot_requested
         try:
             command = await asyncio.wait_for(reader.readline(), timeout=0.5)
+            if command == b"smoke-v2\n" and service.mode == "v2":
+                if pilot_requested:
+                    result = b"already-run"
+                else:
+                    pilot_requested = True
+                    result = await asyncio.to_thread(pilot_check, service, token)
+                writer.write(result + b"\n")
+                await writer.drain()
             if command in {b"status\n", b"stop\n"}:
                 writer.write(f"doublecheck-{service.mode} {os.getpid()}\n".encode())
                 await writer.drain()
@@ -244,7 +354,7 @@ def worker(service: Service) -> None:
             config / "abt-dyson-discovery.json"
         )
         os.environ["DOUBLECHECK_RESEARCH_CACHE"] = str(config / "abt-dyson.sqlite3")
-    del token, provider
+    del provider
     os.chdir(service.project)
     sys.path.insert(0, str(service.project))
     if control(service) or port_open(service):
@@ -252,7 +362,7 @@ def worker(service: Service) -> None:
     path = socket_path(service)
     if path.exists() and stat.S_ISSOCK(path.lstat().st_mode):
         path.unlink()
-    asyncio.run(serve(service))
+    asyncio.run(serve(service, token))
 
 
 def main(args: list[str]) -> int:
@@ -270,9 +380,18 @@ def main(args: list[str]) -> int:
             return 2
         worker(matches[0])
         return 0
-    actions = {"start": start, "status": report, "stop": stop}
+    actions = {
+        "start": start,
+        "status": report,
+        "stop": stop,
+        "restart-v2": restart_v2,
+        "smoke-v2": smoke_v2,
+    }
     if len(args) != 1 or args[0] not in actions:
-        print("Usage: doublecheck {enroll|start|status|stop}", file=sys.stderr)
+        print(
+            "Usage: doublecheck {enroll|start|status|stop|restart-v2|smoke-v2}",
+            file=sys.stderr,
+        )
         return 2
     private_directory(RUN)
     lock_fd = os.open(
@@ -280,7 +399,8 @@ def main(args: list[str]) -> int:
     )
     with os.fdopen(lock_fd, "r") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        results = [actions[args[0]](service) for service in SERVICES]
+        targets = SERVICES[1:] if args[0] in {"restart-v2", "smoke-v2"} else SERVICES
+        results = [actions[args[0]](service) for service in targets]
     return 0 if all(results) else 1
 
 
