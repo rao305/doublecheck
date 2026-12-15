@@ -21,7 +21,13 @@ from .link_check import (
 )
 from .link_discovery import DiscoveryResearch
 from .link_sources import LookupUnavailable, PublicResearchProvider, read_manifest
-from .tavily_discovery import TavilyDiscovery, TavilySearch, fetch_listing, read_policy
+from .tavily_discovery import (
+    DiscoveryFailure,
+    TavilyDiscovery,
+    TavilySearch,
+    fetch_listing,
+    read_policy,
+)
 
 router = APIRouter()
 
@@ -114,6 +120,8 @@ async def check_link(
             422,
             "Expected a public HTTPS listing URL and valid optional variant and device fields.",
         ) from None
+    except DiscoveryFailure as exc:
+        raise HTTPException(503, exc.code) from None
     except LookupUnavailable:
         raise HTTPException(
             503, "Manufacturer source unavailable or changed."

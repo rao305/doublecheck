@@ -167,3 +167,27 @@ class QuickStartTests(unittest.TestCase):
             self.assertEqual(
                 quickstart.pilot_check(quickstart.SERVICES[1], token), b"200 unexpected"
             )
+
+    def test_usage_output_recognizes_only_fixed_categories(self):
+        target = quickstart.SERVICES[1]
+        with (
+            patch.object(
+                quickstart, "control_reply", return_value=b"tavily_free_eligible"
+            ) as command,
+            patch("builtins.print") as output,
+        ):
+            self.assertTrue(quickstart.usage_v2(target))
+            command.assert_called_once_with(target, b"usage-v2\n", timeout=6)
+            output.assert_called_once_with(
+                "v2 usage: the API key is accepted and free credits are available"
+            )
+        with (
+            patch.object(
+                quickstart, "control_reply", return_value=b"private upstream detail"
+            ),
+            patch("builtins.print") as output,
+        ):
+            self.assertFalse(quickstart.usage_v2(target))
+            output.assert_called_once_with(
+                "v2 usage: an updated managed v2 worker is required"
+            )

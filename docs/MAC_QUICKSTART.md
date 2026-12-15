@@ -66,3 +66,12 @@ The opt-in smoke checks the prepared public Dyson `965432-01` listing for
 cache entry and accepts one smoke request per worker. The built-in Tavily
 allowance and pay-as-you-go checks run before any search. This command
 reports the exact expected manufacturer evidence or a bounded status.
+
+Use `usage-v2` with an updated worker to diagnose the current Tavily key and
+free-credit eligibility. The command sends one request to Tavily's read-only
+usage endpoint. It prints a category and leaves the worker running.
+[Usage API](https://docs.tavily.com/documentation/api-reference/endpoint/usage)
+
+```sh
+"$HOME/Library/Application Support/DoubleCheck/quick-start/doublecheck" usage-v2
+```
