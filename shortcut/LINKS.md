@@ -72,3 +72,14 @@ the variant branch to test a listing that actually returns multiple choices.
 Record results in [#53](https://github.com/rao305/doublecheck/issues/53)
 without app tokens, personal screenshots, or private endpoint names.
 The phone test remains pending until the owner runs it over private HTTPS.
+
+## Optional guided questions
+
+The existing flow uses the exact-device prompt. To use the additional v2
+question types, add `guided` as a Boolean with value `true` in each JSON
+request and handle the `needs_fact` state. Show the question and its
+manufacturer quote before prompting. Get the kind from `missing_fact.kind`
+and preserve all previous answers in the `answers` object. Use Text for
+component, part code, and intended use, and a Boolean for condition
+confirmation. Preserve the shared URL and selected variant throughout.
+See [the request field mapping](../docs/LINKS.md#ask-a-source-backed-question).

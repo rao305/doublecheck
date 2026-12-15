@@ -26,6 +26,37 @@ The fixture contract is exercised with `python -m unittest tests.test_links -v`.
 The application returns an unavailable error until a research provider is
 configured. Phone verification and a public release remain pending.
 
+## Ask a source-backed question
+
+Clients can send `"guided": true` to opt in. DoubleCheck resolves the listing
+variant first. It then asks for one fact at a time and returns the question
+with a `missing_fact` object containing the fact's `kind`, its exact source
+`quote`, and `source_url`. A component question can also name the component.
+
+Keep the same `listing_url`, selected `variant_id`, and prior answers on
+each request. For `needs_device`, send the exact `device_model` as before.
+For `needs_fact`, add the matching field to the `answers` JSON object.
+
+| Missing fact | Reply field | Meaning |
+| --- | --- | --- |
+| `component_model` | `answers.component_model` | Exact label on the relevant component |
+| `part_code` | `answers.part_code` | Exact code on the existing part being replaced |
+| `intended_use` | `answers.intended_use` | Intended use as stated by the manufacturer |
+| `condition_met` | `answers.condition_met` | Boolean confirmation of the quoted requirement |
+
+The current parser recognizes explicit manufacturer labels in the verified
+conditions block. It accepts `Compatibility applies to: component model`,
+optionally followed by a component name in parentheses, or `Compatibility
+applies to: existing part code`. It also recognizes a single labeled
+`Supported use:` or `Required condition:` row per kind. For existing part codes,
+only directional `Replaces` and `Does not replace` rows are evidence.
+Other pages keep the ordinary exact-device flow.
+
+Conflicting source scopes, unsatisfied requirements, and missing model or part
+entries return `cannot_verify`. The absence of a match in a partial list
+does not establish an exclusion. Unguided clients keep the existing states
+and abstain if a source requires an unanswered fact.
+
 ## Configure an approved manufacturer source
 
 Keep the manifest and SQLite path local. An operator registers exact public
