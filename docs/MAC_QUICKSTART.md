@@ -50,3 +50,19 @@ through a private anonymous pipe. Each worker keeps its credentials in
 memory for the session. The services use the existing model and Tavily
 allowance checks on real requests. The startup health probe sends no tokens
 or product data to providers. [Apple Keychain item classes](https://developer.apple.com/documentation/security/item-class-keys-and-values)
+
+## Reload v2 and verify the public pilot
+
+After updating the Tavily key or v2 token, refresh the managed link worker
+with its dedicated command. Your screenshot worker continues running.
+
+```sh
+"$HOME/Library/Application Support/DoubleCheck/quick-start/doublecheck" restart-v2
+"$HOME/Library/Application Support/DoubleCheck/quick-start/doublecheck" smoke-v2
+```
+
+The opt-in smoke checks the prepared public Dyson `965432-01` listing for
+`HP09` through the authenticated v2 loopback endpoint. It skips an existing
+cache entry and accepts one smoke request per worker. The built-in Tavily
+allowance and pay-as-you-go checks run before any search. This command
+reports the exact expected manufacturer evidence or a bounded status.
