@@ -14,7 +14,14 @@ from link_app import app, configured_service, create_link_app
 from link_check import LineExtractor, LinkService, ResearchCache
 from link_discovery import DiscoveryResearch
 from link_sources import LookupUnavailable
-from tavily_discovery import SEARCH_LIMIT, TavilyDiscovery, TavilyPolicy, TavilySearch
+from tavily_discovery import (
+    SEARCH_LIMIT,
+    DiscoveryFailure,
+    TavilyDiscovery,
+    TavilyPolicy,
+    TavilySearch,
+    check_tavily_usage,
+)
 
 LISTING = "https://store.example/products/tap"
 MAKER = "https://support.maker.example/specs/rt1"
@@ -266,6 +273,79 @@ class TavilyTests(unittest.TestCase):
                 search("Maker Works", "RT-1", "support.maker.example", 2)
             handler.assert_called_once()
             self.assertEqual(handler.call_args.args[0].method, "GET")
+
+    def test_usage_diagnostic_only_gets_usage_and_reports_redacted_categories(self):
+        cases = (
+            (200, {"account": USAGE}, "tavily_free_eligible"),
+            (200, {"account": {**USAGE, "plan_usage": 1000}}, "tavily_quota_exhausted"),
+            (
+                200,
+                {"account": {**USAGE, "paygo_limit": None}},
+                "tavily_free_plan_unverified",
+            ),
+            (
+                200,
+                {"account": USAGE, "key": {"limit": 10, "usage": 10}},
+                "tavily_quota_exhausted",
+            ),
+            (
+                401,
+                {"detail": "private fixture diagnostics"},
+                "tavily_credentials_rejected",
+            ),
+            (429, {"detail": "private fixture diagnostics"}, "tavily_rate_limited"),
+            (
+                502,
+                {"detail": "private fixture diagnostics"},
+                "tavily_provider_unavailable",
+            ),
+        )
+        for status, body, expected in cases:
+            with self.subTest(category=expected):
+                handler = Mock(return_value=httpx.Response(status, json=body))
+                result = check_tavily_usage(PROVIDER_KEY, httpx.MockTransport(handler))
+                self.assertEqual(result, expected)
+                handler.assert_called_once()
+                request = handler.call_args.args[0]
+                self.assertEqual(request.method, "GET")
+                self.assertEqual(str(request.url), "https://api.tavily.com/usage")
+                self.assertEqual(request.content, b"")
+
+    def test_authenticated_api_reports_only_safe_failure_categories(self):
+        def failure(*args, **kwargs):
+            raise DiscoveryFailure(
+                "tavily_credentials_rejected", "private fixture error"
+            )
+
+        handler = Mock(side_effect=failure)
+        adapter = TavilyDiscovery(policy(), handler, self.fetch)
+        self.client.app.state.research_service.provider = DiscoveryResearch(
+            adapter, policy().domains
+        )
+        denied = self.client.post("/v2/check", json={"listing_url": LISTING})
+        self.assertEqual(denied.status_code, 401)
+        handler.assert_not_called()
+        response = self.check(device_model="Meter R8")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "tavily_credentials_rejected"})
+
+    def test_approved_fetch_errors_identify_retailer_or_manufacturer(self):
+        for missing, expected in (
+            (LISTING, "retailer_fetch_unavailable"),
+            (MAKER, "manufacturer_fetch_unavailable"),
+        ):
+            with self.subTest(missing=missing):
+                pages = {LISTING: page(), MAKER: page()}
+
+                def fetch(url, missing=missing, pages=pages):
+                    if url == missing:
+                        raise OSError("private network error")
+                    return pages[url]
+
+                self.fetch.side_effect = fetch
+                response = self.check(device_model="Meter R8")
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.json(), {"detail": expected})
 
     def test_runtime_requires_separate_key_and_free_confirmation(self):
         config = self.cache.with_suffix(".json")

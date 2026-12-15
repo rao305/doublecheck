@@ -1,5 +1,6 @@
 """Opt-in Tavily search for candidates, with independent primary-page verification."""
 
+import http.client
 import json
 import re
 import time
@@ -203,6 +204,110 @@ def products(nodes: list[dict[str, object]]) -> list[ObservedProduct]:
     return result
 
 
+class DiscoveryFailure(LookupUnavailable):
+    def __init__(self, code: str, message: str = ""):
+        super().__init__(message or code)
+        self.code = code
+
+
+def provider_failure(error: httpx.HTTPError) -> str:
+    if isinstance(error, httpx.HTTPStatusError):
+        return {
+            401: "tavily_credentials_rejected",
+            403: "tavily_credentials_rejected",
+            402: "tavily_quota_or_billing",
+            429: "tavily_rate_limited",
+        }.get(error.response.status_code, "tavily_provider_unavailable")
+    return "tavily_provider_unavailable"
+
+
+def read_tavily(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    deadline: float,
+    body: object = None,
+) -> dict[str, object]:
+    timeout = deadline - time.monotonic()
+    if timeout <= 0:
+        raise DiscoveryFailure("tavily_provider_unavailable")
+    try:
+        with client.stream(method, url, json=body, timeout=timeout) as response:
+            response.raise_for_status()
+            data = bytearray()
+            for chunk in response.iter_bytes(chunk_size=8192):
+                if (
+                    time.monotonic() >= deadline
+                    or len(data) + len(chunk) > SEARCH_LIMIT
+                ):
+                    raise DiscoveryFailure("tavily_provider_unavailable")
+                data.extend(chunk)
+        result = json.loads(data)
+    except httpx.HTTPError as exc:
+        raise DiscoveryFailure(provider_failure(exc)) from None
+    except (ValueError, RecursionError):
+        raise DiscoveryFailure("tavily_response_unverified") from None
+    if not isinstance(result, dict):
+        raise DiscoveryFailure("tavily_response_unverified")
+    return result
+
+
+def usage_category(payload: dict[str, object]) -> str:
+    account = payload.get("account")
+    if not isinstance(account, dict):
+        return "tavily_free_plan_unverified"
+    plan = account.get("current_plan")
+    usage = account.get("plan_usage")
+    limit = account.get("plan_limit")
+    paygo_limit = account.get("paygo_limit")
+    paygo_usage = account.get("paygo_usage")
+    if not (
+        isinstance(plan, str)
+        and plan.casefold() in {"researcher", "free"}
+        and type(usage) is int
+        and type(limit) is int
+        and usage >= 0
+        and 0 < limit <= 1_000
+        and type(paygo_limit) is int
+        and paygo_limit == 0
+        and type(paygo_usage) is int
+        and paygo_usage == 0
+    ):
+        return "tavily_free_plan_unverified"
+    key = payload.get("key")
+    if isinstance(key, dict):
+        key_limit, key_usage = key.get("limit"), key.get("usage")
+        if (
+            type(key_limit) is int
+            and type(key_usage) is int
+            and 0 < key_limit <= key_usage
+        ):
+            return "tavily_quota_exhausted"
+    return "tavily_quota_exhausted" if usage >= limit else "tavily_free_eligible"
+
+
+def tavily_client(key: str, transport: httpx.BaseTransport | None) -> httpx.Client:
+    return httpx.Client(
+        headers={"Authorization": "Bearer " + key},
+        trust_env=False,
+        follow_redirects=False,
+        transport=transport,
+    )
+
+
+def check_tavily_usage(key: str, transport: httpx.BaseTransport | None = None) -> str:
+    """Read only /usage and return a fixed redacted category."""
+    if not key:
+        return "tavily_credentials_rejected"
+    try:
+        with tavily_client(key, transport) as client:
+            return usage_category(
+                read_tavily(client, "GET", USAGE_URL, time.monotonic() + 4)
+            )
+    except DiscoveryFailure as exc:
+        return exc.code
+
+
 class TavilySearch:
     """A hard-coded API destination and bounded, basic search requests only."""
 
@@ -236,72 +341,39 @@ class TavilySearch:
                 raise LookupUnavailable("Tavily deadline exceeded.")
             return seconds
 
-        def read(
-            client: httpx.Client, method: str, url: str, body: object = None
-        ) -> dict[str, object]:
-            with client.stream(method, url, json=body, timeout=remaining()) as response:
-                response.raise_for_status()
-                data = bytearray()
-                for chunk in response.iter_bytes(chunk_size=8192):
-                    remaining()
-                    if len(data) + len(chunk) > SEARCH_LIMIT:
-                        raise LookupUnavailable("Tavily response too large.")
-                    data.extend(chunk)
-            payload = json.loads(data)
-            if not isinstance(payload, dict):
-                raise LookupUnavailable("Invalid Tavily response.")
-            return payload
-
         if not self._lock.acquire(timeout=remaining()):
             raise LookupUnavailable("Tavily is busy.")
         try:
             if self._remaining <= 0:
-                raise LookupUnavailable("The local Tavily search limit was reached.")
-            with httpx.Client(
-                headers={"Authorization": "Bearer " + self._key},
-                trust_env=False,
-                follow_redirects=False,
-                transport=self._transport,
-            ) as client:
-                account = read(client, "GET", USAGE_URL).get("account")
-                if not free_search_allowed(account):
-                    raise LookupUnavailable(
-                        "Tavily free credits could not be confirmed."
+                raise DiscoveryFailure(
+                    "tavily_local_budget_exhausted",
+                    "The local Tavily search limit was reached.",
+                )
+            with tavily_client(self._key, self._transport) as client:
+                category = usage_category(
+                    read_tavily(client, "GET", USAGE_URL, deadline)
+                )
+                if category != "tavily_free_eligible":
+                    raise DiscoveryFailure(
+                        category, "Tavily free credits could not be confirmed."
                     )
                 self._remaining -= 1
-                matches = read(client, "POST", SEARCH_URL, request).get("results")
+                matches = read_tavily(
+                    client, "POST", SEARCH_URL, deadline, request
+                ).get("results")
             if not isinstance(matches, list) or len(matches) > MAX_RESULTS:
-                raise LookupUnavailable("Invalid search result count.")
+                raise DiscoveryFailure("tavily_response_unverified")
             return [
                 match["url"]
                 for match in matches
                 if isinstance(match, dict) and isinstance(match.get("url"), str)
             ]
-        except (httpx.HTTPError, ValueError, RecursionError):
-            raise LookupUnavailable("Tavily search unavailable.") from None
         finally:
             self._lock.release()
 
 
 def free_search_allowed(account: object) -> bool:
-    if not isinstance(account, dict):
-        return False
-    plan = account.get("current_plan")
-    usage = account.get("plan_usage")
-    limit = account.get("plan_limit")
-    paygo_limit = account.get("paygo_limit")
-    paygo_usage = account.get("paygo_usage")
-    return (
-        isinstance(plan, str)
-        and plan.casefold() in {"researcher", "free"}
-        and type(usage) is int
-        and type(limit) is int
-        and 0 <= usage < limit <= 1_000
-        and type(paygo_limit) is int
-        and paygo_limit == 0
-        and type(paygo_usage) is int
-        and paygo_usage == 0
-    )
+    return usage_category({"account": account}) == "tavily_free_eligible"
 
 
 def rendered_blocks(html: str) -> list[tuple[str, str]]:
@@ -422,7 +494,10 @@ class TavilyDiscovery:
                 raise LookupUnavailable("Discovery deadline exceeded.")
             return min(left, 3.0)
 
-        listing = self.listing_fetch(url)
+        try:
+            listing = self.listing_fetch(url)
+        except (LookupUnavailable, OSError, ValueError, http.client.HTTPException):
+            raise DiscoveryFailure("retailer_fetch_unavailable") from None
         observed = products(product_nodes(listing))
         titles = {norm(value) for tag, value in rendered_blocks(listing) if tag == "h1"}
         if len(titles) != 1 or not titles & {
@@ -436,6 +511,7 @@ class TavilyDiscovery:
         text = ""
         variants = []
         sources = []
+        fetch_failed = False
         for index, product in enumerate(observed, start=1):
             identity_text = f"Manufacturer: {product.manufacturer}\nMPN: {product.part}"
             start = len(text)
@@ -460,7 +536,16 @@ class TavilyDiscovery:
                     ):
                         continue
                     remaining()
-                    page = self.fetch(source_url)
+                    try:
+                        page = self.fetch(source_url)
+                    except (
+                        LookupUnavailable,
+                        OSError,
+                        ValueError,
+                        http.client.HTTPException,
+                    ):
+                        fetch_failed = True
+                        continue
                     blocks = rendered_blocks(page)
                     nodes = product_nodes(page)
                     match = primary_product(nodes, blocks, name)
@@ -497,6 +582,8 @@ class TavilyDiscovery:
                     )
                 except (LookupUnavailable, OSError, ValueError):
                     continue
+        if fetch_failed and not sources:
+            raise DiscoveryFailure("manufacturer_fetch_unavailable")
         result = Snapshot(
             listing_url=url, listing_text=text, variants=variants, sources=sources
         )

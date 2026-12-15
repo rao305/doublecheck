@@ -189,11 +189,43 @@ def smoke_v2(service: Service) -> bool:
         b"503": "HTTP 503, the provider or public evidence was unavailable",
         b"unavailable": "the local endpoint did not complete the pilot",
     }
+    code = reply.decode("ascii", "replace").removeprefix("503 ")
+    diagnostic = TAVILY_DIAGNOSTICS.get(code)
     print(
         "v2: "
-        + messages.get(reply, "a managed worker with the updated pilot is required")
+        + (
+            f"HTTP 503, {diagnostic}"
+            if diagnostic
+            else messages.get(
+                reply, "a managed worker with the updated pilot is required"
+            )
+        )
     )
     return False
+
+
+TAVILY_DIAGNOSTICS = {
+    "tavily_free_eligible": "the API key is accepted and free credits are available",
+    "tavily_credentials_rejected": "Tavily rejected the credential or access",
+    "tavily_free_plan_unverified": "the free plan with pay-as-you-go off could not be verified",
+    "tavily_quota_exhausted": "the free account or key allowance is exhausted",
+    "tavily_quota_or_billing": "Tavily rejected the request for quota or billing",
+    "tavily_local_budget_exhausted": "this worker has used its local search allowance",
+    "tavily_rate_limited": "Tavily rate-limited the request",
+    "tavily_provider_unavailable": "the Tavily API was unavailable",
+    "tavily_response_unverified": "the Tavily response could not be verified",
+    "retailer_fetch_unavailable": "the approved retailer page could not be fetched",
+    "manufacturer_fetch_unavailable": "the approved manufacturer page could not be fetched",
+}
+
+
+def usage_v2(service: Service) -> bool:
+    reply = control_reply(service, b"usage-v2\n", timeout=6).decode("ascii", "replace")
+    print(
+        "v2 usage: "
+        + TAVILY_DIAGNOSTICS.get(reply, "an updated managed v2 worker is required")
+    )
+    return reply == "tavily_free_eligible"
 
 
 def pilot_check(service: Service, token: str) -> bytes:
@@ -226,6 +258,13 @@ def pilot_check(service: Service, token: str) -> bytes:
             {"Content-Type": "application/json", "Authorization": "Bearer " + token},
         )
         response = connection.getresponse()
+        if response.status == 503:
+            # Surface only an enumerated server diagnostic, never arbitrary response text.
+            error = json.loads(response.read(512))
+            code = error.get("detail") if isinstance(error, dict) else None
+            if isinstance(code, str) and code in TAVILY_DIAGNOSTICS:
+                return ("503 " + code).encode()
+            return b"503"
         if response.status != 200:
             return str(response.status).encode()
         raw = response.read(8193)
@@ -303,6 +342,13 @@ async def serve(service: Service, token: str) -> None:
                     pilot_requested = True
                     result = await asyncio.to_thread(pilot_check, service, token)
                 writer.write(result + b"\n")
+                await writer.drain()
+            if command == b"usage-v2\n" and service.mode == "v2":
+                tavily = import_module("tavily_discovery")
+                category = await asyncio.to_thread(
+                    tavily.check_tavily_usage, os.environ.get("TAVILY_API_KEY", "")
+                )
+                writer.write(category.encode() + b"\n")
                 await writer.drain()
             if command in {b"status\n", b"stop\n"}:
                 writer.write(f"doublecheck-{service.mode} {os.getpid()}\n".encode())
@@ -386,10 +432,11 @@ def main(args: list[str]) -> int:
         "stop": stop,
         "restart-v2": restart_v2,
         "smoke-v2": smoke_v2,
+        "usage-v2": usage_v2,
     }
     if len(args) != 1 or args[0] not in actions:
         print(
-            "Usage: doublecheck {enroll|start|status|stop|restart-v2|smoke-v2}",
+            "Usage: doublecheck {enroll|start|status|stop|restart-v2|smoke-v2|usage-v2}",
             file=sys.stderr,
         )
         return 2
@@ -399,7 +446,11 @@ def main(args: list[str]) -> int:
     )
     with os.fdopen(lock_fd, "r") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        targets = SERVICES[1:] if args[0] in {"restart-v2", "smoke-v2"} else SERVICES
+        targets = (
+            SERVICES[1:]
+            if args[0] in {"restart-v2", "smoke-v2", "usage-v2"}
+            else SERVICES
+        )
         results = [actions[args[0]](service) for service in targets]
     return 0 if all(results) else 1
 
