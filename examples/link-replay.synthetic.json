@@ -1,0 +1,51 @@
+{
+  "families": [
+    {
+      "id": "synthetic-stylus",
+      "split": "dev",
+      "research": {
+        "https://maker.example/stylus": {
+          "variants": [
+            {
+              "id": "stylus",
+              "label": "Synthetic stylus",
+              "documents": [
+                {
+                  "source_url": "https://maker.example/specs",
+                  "fetched_at": "2026-01-01T00:00:00Z",
+                  "compatibility": "Tablet A20 Pro"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "cases": [
+        {
+          "id": "exact",
+          "request": {
+            "listing_url": "https://maker.example/stylus",
+            "device_model": "Tablet A20 Pro",
+            "guided": true
+          },
+          "expected": {
+            "outcome": "fits",
+            "quote": "Tablet A20 Pro",
+            "source_url": "https://maker.example/specs"
+          }
+        },
+        {
+          "id": "near",
+          "request": {
+            "listing_url": "https://maker.example/stylus",
+            "device_model": "Tablet A20",
+            "guided": true
+          },
+          "expected": {
+            "outcome": "cannot_verify"
+          }
+        }
+      ]
+    }
+  ]
+}
