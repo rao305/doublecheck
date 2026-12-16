@@ -108,3 +108,32 @@ For the action order and expected phone smoke results, see the
 
 For the unregistered-link adapter contract and its live deployment gate, see
 [Discovering links](DISCOVERY.md).
+
+## Register one-way replacement evidence
+
+Verify the manufacturer listing and its exact part number before enrolling a
+replacement source. Set the variant `id` to the replacement part identifier,
+`compatibility_heading` to the source section, and `requirements_heading` to
+`null`. Put each applicable condition in its individual replacement claim.
+Each entry in `replacements` contains these fields.
+
+| Field | Meaning |
+| --- | --- |
+| `replacement_part` | Part sold by the selected variant |
+| `existing_part` | Exact part that the shopper is replacing |
+| `relation` | Explicit `supports` or `excludes` in the specified direction |
+| `quote` | Verbatim source span that names both part codes |
+| `condition` | Exact applicable qualifier from that span, or `null` for an unconditional claim |
+| `row_sha256` | SHA-256 of the entire rendered paragraph or list item after the parser collapses ASCII whitespace |
+
+The reader verifies one matching row in the registered section. Any change to
+the reviewed row requires a fresh operator review. The checker asks for the
+existing part code and any applicable qualifier. The reverse direction needs
+its own source claim.
+
+An operator-approved source URL may contain one numeric article selector if its
+key matches the variant's `source_query_key`. The exact source is bound to the
+registered manufacturer's domain and uses the usual DNS, TLS and redirect checks.
+Shopper URLs and unregistered discovery retain the existing query restrictions.
+The guided client may display a queried citation returned by the authenticated
+API. This does not enable it to use that citation as a new listing URL.

@@ -15,6 +15,7 @@ from link_check import (
     LineExtractor,
     LinkService,
     Product,
+    ReplacementClaim,
     Research,
     ResearchCache,
 )
@@ -194,6 +195,23 @@ class DiscoveryRouteTests(unittest.TestCase):
         self.provider.discover.assert_called_once_with(
             MOUNT, timeout=DEADLINE, max_bytes=MAX_BYTES
         )
+
+    def test_discovery_cannot_supply_operator_registered_replacements(self):
+        snapshot = two_pedals()
+        doc = snapshot.sources[0].document
+        doc.compatibility = "a1 replaces A0"
+        doc.replacements = [
+            ReplacementClaim(
+                replacement_part="a1",
+                existing_part="A0",
+                quote=doc.compatibility,
+                relation="supports",
+            )
+        ]
+        self.use_snapshot(snapshot)
+        result = self.check(PEDAL, variant_id="a1", answers={"part_code": "A0"})
+        self.assertEqual(result["verdict"], "cannot_verify")
+        self.assertIsNone(result["evidence"])
 
     def test_fabricated_label_and_omitted_variant_fail_closed(self):
         omitted = two_pedals()

@@ -121,7 +121,12 @@ def verify_snapshot(
     indexed: dict[tuple[str, str], list[Document]] = {}
     for candidate in snapshot.sources:
         key = identity(candidate.identity_text)
-        if key is None or key[0] not in origins:
+        if (
+            key is None
+            or key[0] not in origins
+            or candidate.document.replacements
+            or candidate.document.source_query_key is not None
+        ):
             continue
         url = candidate.document.source_url
         try:

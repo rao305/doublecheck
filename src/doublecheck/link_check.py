@@ -31,6 +31,24 @@ def public_url(value: str) -> str:
     return "https://" + hostname + path
 
 
+def registered_source_url(value: str, query_key: str | None = None) -> str:
+    """Validate one explicitly registered numeric article selector."""
+    if query_key is None:
+        return public_url(value)
+    base, _, query = value.partition("?")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", query_key) or not re.fullmatch(
+        re.escape(query_key) + r"=[0-9]{1,20}", query
+    ):
+        raise ValueError("Use the registered numeric source selector.")
+    return public_url(base) + "?" + query
+
+
+def evidence_url(value: str) -> str:
+    """Validate an authenticated answer's citation for display only."""
+    _, separator, query = value.partition("?")
+    return registered_source_url(value, query.partition("=")[0] if separator else None)
+
+
 Target = Literal["device_model", "component_model", "part_code"]
 FactKind = Literal[
     "device_model", "component_model", "part_code", "intended_use", "condition_met"
@@ -61,10 +79,43 @@ class LinkRequest(Strict):
         return self
 
 
+PART_CODE = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+
+
+class ReplacementClaim(Strict):
+    replacement_part: str = Field(pattern=PART_CODE)
+    existing_part: str = Field(pattern=PART_CODE)
+    relation: Literal["supports", "excludes"]
+    quote: str = Field(min_length=1, max_length=500)
+    condition: str | None = Field(default=None, min_length=1, max_length=400)
+
+    @model_validator(mode="after")
+    def check_claim(self) -> "ReplacementClaim":
+        codes = {
+            code.rstrip(".").casefold()
+            for code in re.findall(r"[A-Za-z0-9._-]+", self.quote)
+        }
+        if (
+            self.replacement_part.casefold() == self.existing_part.casefold()
+            or not {self.replacement_part.casefold(), self.existing_part.casefold()}
+            <= codes
+            or (
+                self.condition is not None
+                and (not self.condition.strip() or self.condition not in self.quote)
+            )
+        ):
+            raise ValueError(
+                "Directional evidence must name both exact parts and its qualifier."
+            )
+        return self
+
+
 class Document(Strict):
     source_url: str = Field(max_length=2048)
     fetched_at: AwareDatetime
     compatibility: str = Field(max_length=12000)
+    source_query_key: str | None = Field(default=None, max_length=32)
+    replacements: list[ReplacementClaim] = Field(default_factory=list, max_length=8)
     # Rows from the verified manufacturer requirements section.
     conditions: list[str] = Field(default_factory=list, max_length=8)
 
@@ -84,13 +135,25 @@ class Research(Strict):
             raise ValueError("Duplicate variant ID.")
         for product in self.variants:
             for doc in product.documents:
-                if public_url(doc.source_url) != doc.source_url:
+                if (
+                    registered_source_url(doc.source_url, doc.source_query_key)
+                    != doc.source_url
+                ):
                     raise ValueError("Source URL is not canonical.")
                 if any(
                     not condition.strip() or len(condition) > 400
                     for condition in doc.conditions
                 ):
                     raise ValueError("Invalid source condition.")
+                if any(
+                    claim.replacement_part.casefold() != product.id.casefold()
+                    or unique_span(doc.compatibility, claim.quote) is None
+                    for claim in doc.replacements
+                ):
+                    raise ValueError(
+                        "Replacement proof does not match the exact variant and source."
+                    )
+
         return self
 
 
@@ -379,6 +442,64 @@ class ResearchCache:
             )
 
 
+def check_replacement(
+    product: Product, choice: Choice, request: LinkRequest
+) -> LinkResult:
+    unknown = LinkResult(
+        state="complete",
+        product=choice,
+        verdict="cannot_verify",
+        reason="No unambiguous replacement claim for the supplied parts and conditions.",
+    )
+    claims = [(doc, claim) for doc in product.documents for claim in doc.replacements]
+    if any(doc.conditions or not doc.replacements for doc in product.documents):
+        return unknown
+    answer = request.answers.part_code
+    if answer is None and request.guided:
+        doc, claim = claims[0]
+        return LinkResult(
+            state="needs_fact",
+            product=choice,
+            question=QUESTION["part_code"],
+            missing_fact=MissingFact(
+                kind="part_code", source_url=doc.source_url, quote=claim.quote
+            ),
+        )
+    if answer is None:
+        return unknown
+    matches = [
+        (doc, claim)
+        for doc, claim in claims
+        if claim.existing_part.casefold() == answer.strip().casefold()
+    ]
+    if len(matches) != 1:
+        return unknown
+    doc, claim = matches[0]
+    if claim.condition and request.answers.condition_met is not True:
+        if not request.guided or request.answers.condition_met is not None:
+            return unknown
+        return LinkResult(
+            state="needs_fact",
+            product=choice,
+            question="Does this manufacturer condition apply to your setup?",
+            missing_fact=MissingFact(
+                kind="condition_met", source_url=doc.source_url, quote=claim.condition
+            ),
+        )
+    return LinkResult(
+        state="complete",
+        product=choice,
+        verdict="fits" if claim.relation == "supports" else "does_not_fit",
+        evidence=Evidence(
+            source_url=doc.source_url,
+            fetched_at=doc.fetched_at,
+            quote=claim.quote,
+            conditions=[claim.condition] if claim.condition else [],
+        ),
+        reason="Manufacturer states this replacement direction for the supplied parts.",
+    )
+
+
 class LinkService:
     def __init__(
         self,
@@ -417,6 +538,8 @@ class LinkService:
             )
         product = selected[0]
         choice = Choice(id=product.id, label=product.label)
+        if any(doc.replacements for doc in product.documents):
+            return check_replacement(product, choice, request)
         if not any(doc.compatibility.strip() for doc in product.documents):
             return LinkResult(
                 state="complete",
