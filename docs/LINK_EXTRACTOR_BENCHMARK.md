@@ -60,3 +60,34 @@ The same 29 development inputs produced 11 correct outcomes in both arms. Incorr
 | p95 per case | 0.039 ms | 1,779 ms |
 
 The two arms still made identical decisions. Across 21 extraction calls, ten returned identical candidate sets. The sets shared 21 candidate occurrences, with 42 unique to the rules arm and one unique to the model arm. The model-only candidate failed the whole-statement check. The rules-only candidates did not change a verdict. These results point to the verifier's evidence format and scope limits as the next issue to investigate before starting LoRA training. The reverse-replacement case is still excluded under the same URL policy. The ten reserved cases were left unused.
+
+## Frozen family holdout
+
+The development report above and the one-time holdout used verifier commit `1e9d6f5230316da38960a72508b59ef98a829a69`, the pinned untuned Qwen checkpoint and MLX-VLM version listed above, and the same fixed evidence within each comparison. The holdout bundle and model digest were recorded before either arm ran. The two holdout families were excluded from development.
+
+| Measure | Development rules | Development Qwen | Holdout rules | Holdout Qwen |
+| --- | ---: | ---: | ---: | ---: |
+| Cases run | 29 | 29 | 5 | 5 |
+| Cases excluded before execution | 1 | 1 | 5 | 5 |
+| Correct final outcomes | 7 | 7 | 0 | 0 |
+| Of which correct abstentions | 5 | 5 | 0 | 0 |
+| Correct pending questions | 4 | 4 | 0 | 0 |
+| False Fits | 0 | 0 | 0 | 0 |
+| Other errors | 18 | 18 | 5 | 5 |
+| All abstentions | 18 | 18 | 5 | 5 |
+| All pending questions | 9 | 9 | 0 | 0 |
+| Per-case p50 | 0.011 ms | 1,037.073 ms | 0.013 ms | 1,112.933 ms |
+| Per-case p95 | 0.039 ms | 1,778.694 ms | 0.140 ms | 1,136.946 ms |
+
+Correct finals, correct questions, false Fits, and other errors sum to the number run. Correct finals include correct abstentions. Other errors include any wrong outcome or required evidence mismatch except a false Fit. The two rows of all observed abstentions and questions overlap those grading categories.
+
+One of the two reserved families could not run because its manufacturer document requires a query parameter. The unchanged URL policy also excluded one development case. Both arms abstained on every runnable reserved case. Qwen produced 15 verbatim spans that passed its line-binding check, with no change to the verifier's verdicts. Zero false Fits on this sample reflects zero Fits. The coverage of one holdout family and five cases provides little evidence about broader compatibility. Retrieval and manufacturer discovery were outside this fixed-evidence replay.
+
+For a private reproduction, check out the frozen commit in a separate working directory, supply snapshots in the example schema, and retain exclusions in a separate manifest. Use the same corpus file in both commands. Record per-case p50 and p95 after the model is loaded, with question handling and verification included. On five cases, p95 is the slowest observed case.
+
+```sh
+python -m experiments.link_replay /local/frozen-corpus.json --split holdout
+HF_HUB_OFFLINE=1 python -m experiments.link_replay /local/frozen-corpus.json --split holdout --model-snapshot /local/snapshots/32f3e8ecf65426fc3306969496342d504bfa13f3
+```
+
+The holdout revealed no resolution advantage from local Qwen under this verifier. Keep the evidence extraction and verification limits under review before considering training.
