@@ -3,7 +3,13 @@
 import json
 from collections.abc import Callable, Sequence
 
-from doublecheck.link_check import LinkRequest, LinkResult, MissingFact, public_url
+from doublecheck.link_check import (
+    LinkRequest,
+    LinkResult,
+    MissingFact,
+    evidence_url,
+    public_url,
+)
 
 MAX_REQUESTS = 6
 CHECK_FAILED = "Check failed. DoubleCheck did not return a usable result."
@@ -29,7 +35,7 @@ def final_result(result: LinkResult) -> str:
         evidence = result.evidence
         if not evidence or not evidence.quote.strip():
             return CHECK_FAILED
-        if public_url(evidence.source_url) != evidence.source_url:
+        if evidence_url(evidence.source_url) != evidence.source_url:
             return CHECK_FAILED
         if evidence.conditions:
             lines[0] += " under the stated conditions"
@@ -88,7 +94,7 @@ def run_guided(shared_urls: Sequence[str], post: Post, choose: Choose, ask: Ask)
                 or not fact
                 or not result.question
                 or not fact.quote.strip()
-                or public_url(fact.source_url) != fact.source_url
+                or evidence_url(fact.source_url) != fact.source_url
                 or (result.state == "needs_device") != (fact.kind == "device_model")
                 or fact.kind in answers
                 or fact.kind in request

@@ -7,6 +7,7 @@ import socket
 import ssl
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -16,7 +17,15 @@ from urllib.parse import urlsplit
 from pydantic import Field, model_validator
 
 from .checker import Strict, norm
-from .link_check import Document, Product, Research, public_url, retrieved_now
+from .link_check import (
+    Document,
+    Product,
+    ReplacementClaim,
+    Research,
+    public_url,
+    registered_source_url,
+    retrieved_now,
+)
 
 BYTE_LIMIT = 512_000
 POOL = ThreadPoolExecutor(max_workers=2)
@@ -46,6 +55,13 @@ class LookupUnavailable(Exception):
     pass
 
 
+class RegisteredReplacement(ReplacementClaim):
+    row_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    def evidence(self) -> ReplacementClaim:
+        return ReplacementClaim.model_validate(self.model_dump(exclude={"row_sha256"}))
+
+
 class SourceEntry(Strict):
     id: str = Field(min_length=1, max_length=80)
     label: str = Field(min_length=1, max_length=200)
@@ -58,6 +74,25 @@ class SourceEntry(Strict):
         default="System Requirements", min_length=1, max_length=100
     )
     model_group: str | None = Field(default=None, min_length=1, max_length=100)
+    source_query_key: str | None = Field(default=None, max_length=32)
+    replacements: list[RegisteredReplacement] = Field(
+        default_factory=list, max_length=8
+    )
+
+    @model_validator(mode="after")
+    def check_replacement_scope(self) -> "SourceEntry":
+        if self.replacements and (
+            self.model_group is not None
+            or self.requirements_heading is not None
+            or any(
+                claim.replacement_part.casefold() != self.id.casefold()
+                for claim in self.replacements
+            )
+        ):
+            raise ValueError(
+                "Register replacement evidence for the exact part with per-claim conditions."
+            )
+        return self
 
 
 class Listing(Strict):
@@ -80,12 +115,18 @@ class Manifest(Strict):
                 raise ValueError("Invalid manufacturer domain.")
             if len({variant.id for variant in item.variants}) != len(item.variants):
                 raise ValueError("Duplicate variant ID.")
+            if public_url(item.listing_url) != item.listing_url:
+                raise ValueError("Noncanonical listing URL in manifest.")
+            for entry in item.variants:
+                if (
+                    registered_source_url(entry.source_url, entry.source_query_key)
+                    != entry.source_url
+                ):
+                    raise ValueError("Noncanonical source URL in manifest.")
             for url in [
                 item.listing_url,
                 *(entry.source_url for entry in item.variants),
             ]:
-                if public_url(url) != url:
-                    raise ValueError("Noncanonical URL in manifest.")
                 host = urlsplit(url).hostname or ""
                 if host != domain and not host.endswith("." + domain):
                     raise ValueError(
@@ -137,8 +178,9 @@ def fetch_html(
     *,
     byte_limit: int = BYTE_LIMIT,
     decode_errors: Literal["strict", "replace"] = "strict",
+    source_query_key: str | None = None,
 ) -> str:
-    if public_url(url) != url:
+    if registered_source_url(url, source_query_key) != url:
         raise LookupUnavailable("Noncanonical source URL.")
     parsed = urlsplit(url)
     host = parsed.hostname or ""
@@ -154,7 +196,7 @@ def fetch_html(
     try:
         conn.request(
             "GET",
-            parsed.path,
+            parsed.path + ("?" + parsed.query if parsed.query else ""),
             headers={
                 "Accept": "text/html",
                 "Accept-Encoding": "identity",
@@ -260,6 +302,27 @@ def parse_document(entry: SourceEntry, html: str) -> Document:
             "Manufacturer page title no longer matches the registered product."
         )
     rows = section(page.items, entry.compatibility_heading)
+    if entry.replacements:
+        scoped = [value for tag, value in rows if tag in {"p", "li"}]
+        for claim in entry.replacements:
+            if (
+                sum(
+                    sha256(row.encode()).hexdigest() == claim.row_sha256
+                    and row.count(claim.quote) == 1
+                    for row in scoped
+                )
+                != 1
+            ):
+                raise LookupUnavailable(
+                    "Registered manufacturer replacement statement changed or was ambiguous."
+                )
+        return Document(
+            source_url=entry.source_url,
+            source_query_key=entry.source_query_key,
+            fetched_at=retrieved_now(),
+            compatibility="\n".join(claim.quote for claim in entry.replacements),
+            replacements=[claim.evidence() for claim in entry.replacements],
+        )
     if entry.model_group:
         hits = [
             i
@@ -290,6 +353,7 @@ def parse_document(entry: SourceEntry, html: str) -> Document:
     return Document(
         source_url=entry.source_url,
         fetched_at=retrieved_now(),
+        source_query_key=entry.source_query_key,
         compatibility="\n".join(models),
         conditions=requirements,
     )
@@ -298,7 +362,7 @@ def parse_document(entry: SourceEntry, html: str) -> Document:
 class PublicResearchProvider:
     """Only registered listing URLs can select configured manufacturer URLs."""
 
-    def __init__(self, manifest: Manifest, fetch: Callable[[str], str] = fetch_html):
+    def __init__(self, manifest: Manifest, fetch: Callable[[str], str] | None = None):
         self.listings = {listing.listing_url: listing for listing in manifest.listings}
         self.fetch = fetch
 
@@ -308,7 +372,17 @@ class PublicResearchProvider:
                 Product(
                     id=entry.id,
                     label=entry.label,
-                    documents=[parse_document(entry, self.fetch(entry.source_url))],
+                    documents=[
+                        parse_document(
+                            entry,
+                            self.fetch(entry.source_url)
+                            if self.fetch
+                            else fetch_html(
+                                entry.source_url,
+                                source_query_key=entry.source_query_key,
+                            ),
+                        )
+                    ],
                 )
                 for entry in item.variants
             ]
