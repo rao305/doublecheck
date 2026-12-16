@@ -71,7 +71,7 @@ class GuidedShareTests(unittest.TestCase):
             ]
         )
         chooser = Mock(return_value="chosen")
-        ask = Mock(side_effect=["collecting debris", True, "Base R9"])
+        ask = Mock(side_effect=["collecting debris", "Base R9", True])
         shown = run_guided([LISTING], self.post, chooser, ask)
         self.assertEqual(
             chooser.call_args.args[1],
@@ -82,7 +82,7 @@ class GuidedShareTests(unittest.TestCase):
         )
         self.assertEqual(
             [x.args[1].kind for x in ask.call_args_list],
-            ["intended_use", "condition_met", "component_model"],
+            ["intended_use", "component_model", "condition_met"],
         )
         self.assertTrue(all(x.args[1].source_url == SOURCE for x in ask.call_args_list))
         self.assertTrue(
@@ -102,7 +102,7 @@ class GuidedShareTests(unittest.TestCase):
                 {},
                 {},
                 {"intended_use": "collecting debris"},
-                {"intended_use": "collecting debris", "condition_met": True},
+                {"intended_use": "collecting debris", "component_model": "Base R9"},
                 {
                     "intended_use": "collecting debris",
                     "condition_met": True,
@@ -122,10 +122,10 @@ class GuidedShareTests(unittest.TestCase):
             with self.subTest(answer=answer):
                 self.requests.clear()
                 result = run_guided(
-                    [LISTING], self.post, Mock(), Mock(return_value=answer)
+                    [LISTING], self.post, Mock(), Mock(side_effect=["Tern A", answer])
                 )
                 self.assertEqual(result, "Cannot verify compatibility.")
-                self.assertEqual(len(self.requests), 1)
+                self.assertEqual(len(self.requests), 2)
 
     def test_device_question_returns_exact_quote(self):
         self.provider.lookup.return_value = Research(

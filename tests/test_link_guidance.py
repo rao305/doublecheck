@@ -154,9 +154,44 @@ class GuidedLinkCases(unittest.TestCase):
             )
         )
 
-    def test_legacy_exact_device_behavior_is_retained(self):
-        self.research(document("Fits Relay R2", "Firmware 2.0 or later"))
-        waiting = self.check()
-        self.assertEqual(waiting["state"], "needs_device")
-        self.assertIsNone(waiting["missing_fact"])
+    def test_verified_requirements_need_confirmation_before_fit(self):
+        for conditions in (
+            ("Firmware 2.0 or later",),
+            ("Input: 45 W at 20 V",),
+            ("Firmware 2.0 or later", "Requires external power"),
+        ):
+            with self.subTest(conditions=conditions):
+                self.research(document("Fits Relay R2", *conditions))
+                waiting = self.check()
+                self.assertEqual(waiting["state"], "needs_device")
+                self.assertIsNone(waiting["missing_fact"])
+                prompt = self.check(guided=True, device_model="Relay R2")
+                self.assert_question(prompt, "condition_met", conditions[0])
+                if len(conditions) > 1:
+                    for quote in conditions:
+                        self.assertIn(quote, prompt["question"])
+                for guided in (True, False):
+                    self.assert_abstention(
+                        self.check(
+                            guided=guided,
+                            device_model="Relay R2",
+                            answers={"condition_met": False},
+                        )
+                    )
+                    fit = self.check(
+                        guided=guided,
+                        device_model="Relay R2",
+                        answers={"condition_met": True},
+                    )
+                    self.assertEqual(fit["verdict"], "fits")
+                    self.assertEqual(fit["evidence"]["quote"], "Fits Relay R2")
+                    self.assertEqual(fit["evidence"]["conditions"], list(conditions))
+                    self.assertEqual(fit["evidence"]["source_url"], SOURCE)
+                self.assert_abstention(self.check(device_model="Relay R2"))
+                self.assert_abstention(
+                    self.check(guided=True, device_model="Relay R20")
+                )
+
+    def test_no_required_condition_preserves_exact_device_fit(self):
+        self.research(document("Fits Relay R2"))
         self.assertEqual(self.check(device_model="Relay R2")["verdict"], "fits")

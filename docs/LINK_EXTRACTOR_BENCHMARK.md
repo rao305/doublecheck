@@ -44,3 +44,19 @@ Both arms replayed 29 hand-labeled development cases across six product families
 | p95 per case | 0.041 ms | 1,849 ms |
 
 The model was loaded before the timer. Timing includes verdict and question handling, so some cases never invoked extraction. The model adapter rejected 30 of 52 proposed spans for failing its source-line check. The final decisions and mismatches were identical. Both incorrect Fits returned a quoted condition, but the result did not require the shopper to confirm an unknown or unsatisfied OS requirement first. Fix and test that condition handling before collecting training data or running the holdout.
+
+## Development rerun after requiring confirmation
+
+The same 29 development inputs produced 11 correct outcomes in both arms. Incorrect Fits dropped from two to zero. The unknown requirement produced a source-backed question, and the reported unmet requirement produced an abstention.
+
+| Measure | Rules | Local Qwen |
+| --- | ---: | ---: |
+| Correct fits or exclusions | 2 | 2 |
+| Incorrect Fits | 0 | 0 |
+| Abstentions | 18 | 18 |
+| Follow-up prompts | 9 | 9 |
+| Exact expected quote and source | 5 of 21 | 5 of 21 |
+| p50 per case | 0.011 ms | 1,037 ms |
+| p95 per case | 0.039 ms | 1,779 ms |
+
+The two arms still made identical decisions. Across 21 extraction calls, ten returned identical candidate sets. The sets shared 21 candidate occurrences, with 42 unique to the rules arm and one unique to the model arm. The model-only candidate failed the whole-statement check. The rules-only candidates did not change a verdict. These results point to the verifier's evidence format and scope limits as the next issue to investigate before starting LoRA training. The reverse-replacement case is still excluded under the same URL policy. The ten reserved cases were left unused.
