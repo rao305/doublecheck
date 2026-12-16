@@ -156,7 +156,12 @@ class TavilyTests(unittest.TestCase):
             "<h2>Compatible with:</h2><ul><li>Different device</li></ul>"
         )
         self.fetch.side_effect = lambda url: page() if url == LISTING else primary
-        match = self.check(device_model="Meter R8").json()
+        waiting = self.check(device_model="Meter R8", guided=True).json()
+        self.assertEqual(waiting["state"], "needs_fact")
+        self.assertEqual(waiting["missing_fact"]["quote"], "Firmware 2.0 or later")
+        match = self.check(
+            device_model="Meter R8", answers={"condition_met": True}
+        ).json()
         self.assertEqual(match["verdict"], "fits")
         self.assertEqual(match["evidence"]["quote"], "Meter R8")
         self.assertEqual(match["evidence"]["conditions"], ["Firmware 2.0 or later"])

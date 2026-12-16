@@ -175,7 +175,14 @@ class DiscoveryRouteTests(unittest.TestCase):
         )
 
     def test_held_out_mount_fits_without_a_category_rule(self):
-        matching = self.check(MOUNT, device_model="Lightbeam L90")
+        pending = self.check(MOUNT, device_model="Lightbeam L90", guided=True)
+        self.assertEqual(pending["state"], "needs_fact")
+        self.assertEqual(
+            pending["missing_fact"]["quote"], "Use the supplied M4 screws."
+        )
+        matching = self.check(
+            MOUNT, device_model="Lightbeam L90", answers={"condition_met": True}
+        )
         self.assertEqual(matching["state"], "complete")
         self.assertEqual(matching["verdict"], "fits")
         self.assertEqual(matching["evidence"]["quote"], "Lightbeam L90")

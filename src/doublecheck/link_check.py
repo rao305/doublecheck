@@ -65,6 +65,7 @@ class Document(Strict):
     source_url: str = Field(max_length=2048)
     fetched_at: AwareDatetime
     compatibility: str = Field(max_length=12000)
+    # Rows from the verified manufacturer requirements section.
     conditions: list[str] = Field(default_factory=list, max_length=8)
 
 
@@ -155,37 +156,35 @@ TARGET_LABELS: dict[str, Target] = {
     "component model": "component_model",
     "existing part code": "part_code",
 }
-REQUIREMENT_LABELS: dict[str, FactKind] = {
-    "supported use": "intended_use",
-    "required condition": "condition_met",
-}
 
 
 @dataclass(frozen=True)
 class Guidance:
     target: Target
     target_evidence: MissingFact | None
-    requirements: dict[FactKind, tuple[str, MissingFact]]
+    intended_use: tuple[str, MissingFact] | None
+    condition_quotes: tuple[str, ...]
+    source_url: str
 
-    def signature(self) -> tuple[Target, str, dict[FactKind, str]]:
+    def signature(self) -> tuple[Target, str, str, tuple[str, ...]]:
         component = self.target_evidence.component if self.target_evidence else None
         return (
             self.target,
             norm(component or ""),
-            {kind: norm(value) for kind, (value, _) in self.requirements.items()},
+            norm(self.intended_use[0]) if self.intended_use else "",
+            tuple(sorted(norm(quote) for quote in self.condition_quotes)),
         )
 
 
 def document_guidance(doc: Document) -> Guidance | None:
     target: Target = "device_model"
     scope = None
-    requirements: dict[FactKind, tuple[str, MissingFact]] = {}
+    intended_use = None
+    condition_quotes = []
     for quote in doc.conditions:
         label, sep, value = quote.partition(":")
         label, value = norm(label), value.strip()
-        if not sep:
-            continue
-        if label == "compatibility applies to":
+        if sep and label == "compatibility applies to":
             selected = TARGET_LABELS.get(norm(value))
             component = re.fullmatch(
                 r"component model \(([A-Za-z][A-Za-z0-9 -]{0,59})\)",
@@ -203,21 +202,30 @@ def document_guidance(doc: Document) -> Guidance | None:
                 quote=quote,
                 component=component[1].strip() if component else None,
             )
-        elif label in REQUIREMENT_LABELS:
-            kind = REQUIREMENT_LABELS[label]
-            if not value or kind in requirements:
-                return None
-            if kind == "intended_use" and re.search(
-                r"\b(?:only|unless|except|when|without|requires?|not)\b",
-                value,
-                flags=re.IGNORECASE,
+        elif sep and label == "supported use":
+            if (
+                not value
+                or intended_use is not None
+                or re.search(
+                    r"\b(?:only|unless|except|when|without|requires?|not)\b",
+                    value,
+                    flags=re.IGNORECASE,
+                )
             ):
                 return None
-            requirements[kind] = (
+            intended_use = (
                 value,
-                MissingFact(kind=kind, source_url=doc.source_url, quote=quote),
+                MissingFact(
+                    kind="intended_use", source_url=doc.source_url, quote=quote
+                ),
             )
-    return Guidance(target, scope, requirements)
+        else:
+            if sep and label == "required condition" and not value:
+                return None
+            condition_quotes.append(quote)
+    return Guidance(
+        target, scope, intended_use, tuple(condition_quotes), doc.source_url
+    )
 
 
 def product_guidance(product: Product) -> Guidance | None:
@@ -424,21 +432,17 @@ class LinkService:
                 verdict="cannot_verify",
                 reason="Manufacturer sources disagree about the applicable compatibility facts.",
             )
-        for kind, (required, proof) in guidance.requirements.items():
-            answer = getattr(request.answers, kind)
+        if guidance.intended_use:
+            required, proof = guidance.intended_use
+            answer = request.answers.intended_use
             if answer is None and request.guided:
                 return LinkResult(
                     state="needs_fact",
                     product=choice,
-                    question=QUESTION[kind],
+                    question=QUESTION["intended_use"],
                     missing_fact=proof,
                 )
-            matches = (
-                answer is True
-                if kind == "condition_met"
-                else isinstance(answer, str) and norm(answer) == norm(required)
-            )
-            if not matches:
+            if answer is None or norm(answer) != norm(required):
                 return LinkResult(
                     state="complete",
                     product=choice,
@@ -495,6 +499,30 @@ class LinkService:
                 product=choice,
                 verdict="cannot_verify",
                 reason="No unambiguous manufacturer statement for that exact model.",
+            )
+        if guidance.condition_quotes and request.answers.condition_met is not True:
+            if request.guided and request.answers.condition_met is None:
+                question = QUESTION["condition_met"]
+                if len(guidance.condition_quotes) > 1:
+                    question = (
+                        "Does your setup meet all of these requirements?\n"
+                        + "\n".join(f"• {quote}" for quote in guidance.condition_quotes)
+                    )
+                return LinkResult(
+                    state="needs_fact",
+                    product=choice,
+                    question=question,
+                    missing_fact=MissingFact(
+                        kind="condition_met",
+                        source_url=guidance.source_url,
+                        quote=guidance.condition_quotes[0],
+                    ),
+                )
+            return LinkResult(
+                state="complete",
+                product=choice,
+                verdict="cannot_verify",
+                reason="The applicable manufacturer requirement was not established.",
             )
         excluded = statement(device, evidence.quote, target) == "excludes"
         return LinkResult(

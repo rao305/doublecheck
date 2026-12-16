@@ -11,8 +11,8 @@ the selected ID in the next request. For `needs_device`, ask for the full device
 model and retain the selected ID. A `complete` result carries `fits`,
 `does_not_fit`, or `cannot_verify`. Silence and conflicting sources produce
 `cannot_verify`. An evidence record gives the primary-source URL, exact quote,
-retrieval time, and any stated conditions. A fit with conditions is conditional
-on those requirements.
+retrieval time, and any stated conditions. A fit requires confirmation of
+the applicable manufacturer requirements.
 
 Research adapters receive only the public listing URL. They resolve product
 identity and provide explicitly scoped manufacturer compatibility sections.
@@ -42,15 +42,18 @@ For `needs_fact`, add the matching field to the `answers` JSON object.
 | `component_model` | `answers.component_model` | Exact label on the relevant component |
 | `part_code` | `answers.part_code` | Exact code on the existing part being replaced |
 | `intended_use` | `answers.intended_use` | Intended use as stated by the manufacturer |
-| `condition_met` | `answers.condition_met` | Boolean confirmation of the quoted requirement |
+| `condition_met` | `answers.condition_met` | Boolean confirmation of all displayed requirements |
 
 The current parser recognizes explicit manufacturer labels in the verified
 conditions block. It accepts `Compatibility applies to: component model`,
 optionally followed by a component name in parentheses, or `Compatibility
-applies to: existing part code`. It also recognizes a single labeled
-`Supported use:` or `Required condition:` row per kind. For existing part codes,
-only directional `Replaces` and `Does not replace` rows are evidence.
-Other pages keep the ordinary exact-device flow.
+applies to: existing part code` and a labeled `Supported use:` row. For
+existing part codes, only directional `Replaces` and `Does not replace` rows
+are evidence. Once the identifier matches a source statement, the checker
+requires confirmation of the manufacturer's scoped requirements, including
+rows such as `Firmware 2.0 or later` that have no label. If several requirements
+apply, the question quotes each one and the answer covers all of them. The
+first exact quote and its source are also available in `missing_fact`.
 
 Conflicting source scopes, unsatisfied requirements, and missing model or part
 entries return `cannot_verify`. The absence of a match in a partial list

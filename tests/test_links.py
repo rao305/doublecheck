@@ -153,7 +153,10 @@ class LinkTests(unittest.TestCase):
                     ),
                 )
                 self.assertEqual(v1.verdict, "cannot_verify")
-                v2 = self.request(url, variant_id=variant, device_model=device)
+                answers = {"condition_met": True} if accessory == "remote" else {}
+                v2 = self.request(
+                    url, variant_id=variant, device_model=device, answers=answers
+                )
                 self.assertEqual(v2["verdict"], "fits")
                 self.assertIn(device, v2["evidence"]["quote"])
         self.assertEqual(v2["evidence"]["conditions"], ["Firmware 2.0 or later"])
