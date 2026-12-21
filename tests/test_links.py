@@ -120,6 +120,19 @@ class LinkTests(unittest.TestCase):
         self.assertNotIn("Private notebook model", snapshot)
         self.assertEqual(self.provider.calls, [CASE])
 
+    def test_empty_compatibility_completes_without_asking_for_device(self):
+        sleeve = product("sleeve", "Linen Sleeve", "")
+        research = Research(variants=[sleeve])
+        with patch.object(self.provider, "lookup", return_value=research):
+            data = self.request("https://shop.example/p/sleeve")
+
+        self.assertEqual(data["product"]["id"], sleeve.id)
+        self.assertEqual(data["state"], "complete")
+        self.assertEqual(data["verdict"], "cannot_verify")
+        self.assertIsNone(data["evidence"])
+        self.assertIsNone(data["question"])
+        self.assertIsNone(data["missing_fact"])
+
     def test_explicit_exclusion_and_wrong_variant(self):
         excluded = self.request(CASE, variant_id="woven-pro", device_model="Nova 20")
         self.assertEqual(excluded["verdict"], "does_not_fit")
