@@ -1,0 +1,35 @@
+{
+  "id": "filename-is-not-model-evidence",
+  "source": "synthetic",
+  "scenario": [
+    "seller-image-filename",
+    "mention-only",
+    "abstention"
+  ],
+  "request": {
+    "device_model": "Nebula 73",
+    "accessory_type": "case",
+    "listing_text": "Product type: Case\nWoven protective case\nImage filename: Nebula 73.png"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Nebula 73",
+        "quote": "Nebula 73",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "cannot_verify",
+    "evidence": null
+  }
+}
