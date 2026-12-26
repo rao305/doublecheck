@@ -1,0 +1,41 @@
+{
+  "id": "charger-adjacent-unmentioned-sibling",
+  "source": "synthetic",
+  "scenario": [
+    "charger",
+    "adjacent-positive-negative",
+    "abstention"
+  ],
+  "request": {
+    "device_model": "Aster Q14 Mini",
+    "accessory_type": "charger",
+    "listing_text": "Product type: Charger\nCompatible with Aster Q14\nNot compatible with Aster Q14 Pro"
+  },
+  "facts": {
+    "kind": "Charger",
+    "kind_relation": "same",
+    "kind_quote": "Product type: Charger",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Aster Q14",
+        "quote": "Compatible with Aster Q14",
+        "variant": null
+      },
+      {
+        "relation": "excludes",
+        "device": "Aster Q14 Pro",
+        "quote": "Not compatible with Aster Q14 Pro",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "cannot_verify",
+    "evidence": null
+  }
+}
