@@ -43,3 +43,20 @@ exact-correct-fit count also requires the expected span. False fits count
 predicted fits on cases that expect another verdict. Abstentions and provider
 errors have separate counts. Provider error messages and credentials are
 excluded from the report.
+
+### Read an offline result
+
+Run `python benchmark.py --fixture --limit 20` from the repository root.
+Check that `pipeline_mode` is `fixture`. For cases 001 through 020, five
+expected a fit and the other fifteen expected a different verdict.
+
+| Arm | False fits among the 15 other cases | Correct-fit coverage |
+| --- | ---: | ---: |
+| Rules | 0/15 (0%) | 1/5 (20%) |
+| Pipeline with fixture facts | 0/15 (0%) | 5/5 (100%) |
+
+Both arms avoided recommending an incompatible or unverified match in
+these cases. The rules arm also abstained on four of the five expected
+fits. Checking coverage alongside false fits makes those misses visible.
+These counts describe the synthetic cases with supplied facts. They do
+not measure a live provider's extraction accuracy.
