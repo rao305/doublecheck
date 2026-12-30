@@ -15,6 +15,44 @@ False fits are reported separately from abstentions and other mismatches.
 These tests use fixture facts and make no paid calls. A separate provider
 evaluation can compare live model judgments against the same expectations.
 
+## Recreate a private listing safely
+
+Use the listing only to understand the shape of the evidence. Do not copy the
+original screenshot or OCR into an issue, fixture, commit, or pull request.
+
+- Invent product, device, variant, seller and listing identifiers. Omit prices,
+  account/order details, personal data, tracking links and credentials.
+- Recreate only the relevant text layout: keep heading relationships, ordering,
+  line breaks, indentation, spacing, punctuation and capitalization.
+- Preserve exclusions, negation, model suffixes and selected-variant markers.
+  Do not turn a nearby device mention into a compatibility assertion.
+- Check that the expected evidence is an exact substring of the final synthetic
+  `request.listing_text`, including whitespace. If the recreated text cannot
+  prove a verdict, expect an abstention and use null evidence instead.
+
+For example, both snippets below are invented. The first stands in for an
+observed layout, not actual private OCR:
+
+```text
+Product type: Case
+Does not fit Sample Q4 Max
+Fits Sample Q4
+```
+
+A fixture can use that same layout with different invented names:
+
+```text
+Product type: Case
+Does not fit Comet Z9 Max
+Fits Comet Z9
+```
+
+With `device_model` set to `Comet Z9 Max`, the expected verdict is
+`does_not_fit` and the evidence is exactly `Does not fit Comet Z9 Max`.
+Do not shorten the exclusion to `Comet Z9` or use the adjacent positive quote.
+Run the corpus test after preparing a fixture to check the intended result and
+literal evidence.
+
 ## Compare rules with the provider pipeline
 
 From the repository root, run the offline fixture benchmark:
