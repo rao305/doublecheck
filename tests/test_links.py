@@ -133,6 +133,25 @@ class LinkTests(unittest.TestCase):
         self.assertIsNone(data["question"])
         self.assertIsNone(data["missing_fact"])
 
+    def test_bare_model_code_does_not_match_longer_code(self):
+        url = "https://shop.example/p/keypad"
+        keypad = product("keypad", "Synthetic Keypad", "KX42")
+        research = Research(variants=[keypad])
+        with patch.object(self.provider, "lookup", return_value=research) as lookup:
+            exact = self.request(url, device_model="KX42")
+            longer = self.request(url, device_model="KX420")
+
+        self.assertEqual(exact["state"], "complete")
+        self.assertEqual(exact["verdict"], "fits")
+        self.assertEqual(exact["evidence"]["quote"], "KX42")
+        self.assertEqual(
+            exact["evidence"]["source_url"], "https://maker.example/p/keypad"
+        )
+        self.assertEqual(longer["state"], "complete")
+        self.assertEqual(longer["verdict"], "cannot_verify")
+        self.assertIsNone(longer["evidence"])
+        lookup.assert_called_once_with(url)
+
     def test_explicit_exclusion_and_wrong_variant(self):
         excluded = self.request(CASE, variant_id="woven-pro", device_model="Nova 20")
         self.assertEqual(excluded["verdict"], "does_not_fit")
