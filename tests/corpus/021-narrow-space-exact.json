@@ -1,0 +1,35 @@
+{
+  "id": "narrow-space-exact",
+  "source": "synthetic",
+  "scenario": [
+    "model-suffix",
+    "ocr-wrap",
+    "unicode-space"
+  ],
+  "request": {
+    "device_model": "Orin Q7 Ultra Max",
+    "accessory_type": "case",
+    "listing_text": "Ribbed for Orin Q7\nUltra Max Case, red"
+  },
+  "facts": {
+    "kind": "Case",
+    "kind_relation": "same",
+    "kind_quote": "for Orin Q7\nUltra Max Case",
+    "variant_state": "single",
+    "variant": null,
+    "selection_quote": null,
+    "uncertain": false,
+    "claims": [
+      {
+        "relation": "supports",
+        "device": "Orin Q7 Ultra Max",
+        "quote": "for Orin Q7\nUltra Max Case",
+        "variant": null
+      }
+    ]
+  },
+  "expected": {
+    "verdict": "fits",
+    "evidence": "for Orin Q7\nUltra Max Case"
+  }
+}
