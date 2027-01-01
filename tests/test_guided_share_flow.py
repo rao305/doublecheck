@@ -138,19 +138,37 @@ class GuidedShareTests(unittest.TestCase):
         self.assertEqual(self.requests[-1]["variant_id"], "one")
         self.assertIn("“Fits Tern A”\n" + SOURCE, shown)
 
-    def test_invalid_inputs_cancel_and_repeated_question_never_overwrite_state(self):
+    def test_cancel_variant_stops_after_the_initial_post(self):
+        self.provider.lookup.return_value = Research(
+            variants=[product("first", "Fits Tern A"), product("second", "Fits Tern B")]
+        )
+        choose = Mock(return_value=None)
+        ask = Mock()
+        result = run_guided([LISTING], self.post, choose, ask)
+        self.assertEqual(result, "Cannot verify compatibility.")
+        choose.assert_called_once()
+        ask.assert_not_called()
+        self.assertEqual([row["listing_url"] for row in self.requests], [LISTING])
+
+    def test_cancel_device_after_selecting_a_variant_stops_before_a_third_post(self):
+        self.provider.lookup.return_value = Research(
+            variants=[product("first", "Fits Tern A"), product("second", "Fits Tern B")]
+        )
+        ask = Mock(return_value=None)
+        result = run_guided([LISTING], self.post, Mock(return_value="second"), ask)
+        self.assertEqual(result, "Cannot verify compatibility.")
+        ask.assert_called_once()
+        self.assertEqual(ask.call_args.args[1].kind, "device_model")
+        self.assertEqual(
+            [(row["listing_url"], row.get("variant_id")) for row in self.requests],
+            [(LISTING, None), (LISTING, "second")],
+        )
+
+    def test_invalid_inputs_and_repeated_question_never_overwrite_state(self):
         post = Mock()
         for urls in ([], [LISTING, LISTING], [LISTING + "?tracking=1"]):
             run_guided(urls, post, Mock(), Mock())
         post.assert_not_called()
-        self.provider.lookup.return_value = Research(
-            variants=[product("first", "Fits Tern A"), product("second", "Fits Tern B")]
-        )
-        ask = Mock()
-        result = run_guided([LISTING], self.post, Mock(return_value=None), ask)
-        self.assertEqual(result, "Cannot verify compatibility.")
-        self.assertEqual(len(self.requests), 1)
-        ask.assert_not_called()
         malformed = {
             "state": "needs_device",
             "product": {"id": "one", "label": "Travel accessory"},

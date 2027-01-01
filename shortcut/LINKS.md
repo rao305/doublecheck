@@ -41,8 +41,8 @@ POST with HTTP 401 before adding the token.
 
 | State | Action |
 | --- | --- |
-| `needs_variant` | Make a dictionary of labels plus IDs pointing to the matching IDs. Use **Choose from List** and write the resulting ID to `Request.variant_id`. Stop if a variant was already selected. |
-| `needs_device` | Show the question, `missing_fact.quote`, and `missing_fact.source_url`. Use **Ask for Input** with Text and write the answer to `Request.device_model`. |
+| `needs_variant` | Make a dictionary of labels plus IDs pointing to the matching IDs. Stop if a variant was already selected. Use **Choose from List**. If cancelled, stop before setting `Request.variant_id`. Otherwise save the selected ID there. |
+| `needs_device` | Show the question, `missing_fact.quote`, and `missing_fact.source_url`. Use **Ask for Input** with Text. If cancelled or blank, stop before setting `Request.device_model`. Otherwise save the answer there. |
 | `needs_fact` | Show the same source fields. For `component_model`, `part_code`, or `intended_use`, use **Ask for Input** with Text and write the result to the matching **Answers** key. For `condition_met`, offer Yes, No, and Not sure with **Choose from Menu**. Write Boolean true only for Yes. |
 | `complete` | Format the verdict and reason as text. For a fit or exclusion, require the exact quote and source URL. If there are conditions, qualify the verdict with “under the stated conditions” and show them. Use **Show Result** and stop. |
 
@@ -67,6 +67,25 @@ python -m unittest -v tests.test_guided_share_flow
 These fixtures cover variant selection followed by several source-backed
 questions, preservation of prior answers, a readable result, and safe
 stopping on unknown answers and errors.
+
+### Check cancellation
+
+The offline client simulates a cancelled prompt with `None`. It cannot run
+the native prompts. On a duplicate Shortcut, use a synthetic listing with
+two variants that each require a device model. Count calls to **Get Contents
+of URL** in each run.
+
+- Cancel **Choose from List** at `needs_variant`. Stop after the first POST,
+  before asking for a device.
+- Start again, select a variant, then cancel **Ask for Input** at
+  `needs_device`. Stop after the second POST. Both requests must use the
+  original **Listing URL** for `listing_url`. Only the second adds
+  `variant_id`. Keep the source URL for display.
+
+If a prompt returns an empty value, use **Stop This Shortcut** before the
+next repeat. Neither cancellation should trigger another POST.
+
+### Check a device answer
 
 On iPhone, after the separate Shortcut is configured, share the registered
 Apple Pencil (USB-C) product link into **DoubleCheck Links**. Check that the
