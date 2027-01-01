@@ -26,6 +26,21 @@ The fixture contract is exercised with `python -m unittest tests.test_links -v`.
 The application returns an unavailable error until a research provider is
 configured. Phone verification and a public release remain pending.
 
+## Which URL should I share?
+
+- Public listing: `https://shop.example/p/woven`. This canonical product
+  URL passes the v2 URL validator. It identifies a product, not a purchase.
+- Shared order: `https://shop.example/account/orders/example?view=receipt`.
+  Do not submit this private receipt link; the query alone makes it invalid
+  under the v2 validator.
+
+Do not share checkout, account, or order pages, even when the URL has no
+query string. The validator checks URL shape, not whether a page actually
+requires sign-in. Copy the public product URL instead. Remove tracking
+parameters from a public listing before sharing it: v2 rejects all shopper
+URL queries, including tracking parameters. Never remove an order or
+checkout link's query and treat the remaining path as a public listing.
+
 ## Ask a source-backed question
 
 Clients can send `"guided": true` to opt in. DoubleCheck resolves the listing
